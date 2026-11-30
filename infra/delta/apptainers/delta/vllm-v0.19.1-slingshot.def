@@ -225,10 +225,20 @@ From: vllm/vllm-openai:v0.19.1
     # DT_NEEDED and not dlopen'd, omitting it makes libfabric fail to load
     # outright -- and that failure surfaces as "NCCL chose sockets", not as a
     # loader error. It is in the %files list above; keep it there.
-    export FI_LOG_LEVEL=warn
+    # FI_LOG_LEVEL is deliberately NOT set: at "warn", libfabric's warnings land
+    # in the job log, where vec-inf reads them as a failure and reports a
+    # running server FAILED (measured on DeltaAI, job 3533520). Unset, libfabric
+    # stays quiet; set it at run time to debug.
     export NCCL_IB_DISABLE=1
     export NCCL_SOCKET_IFNAME=hsn
     export NCCL_CROSS_NIC=1
+    # "The pair": CXI rendezvous settings that stop silent corruption of
+    # cross-node all_reduce (measured on DeltaAI: ~1 MiB messages corrupted on
+    # 5-6% of calls without it, none with it, job 3533388). Delta measured clean
+    # without it (host-staged, GDR 0), so here it is defence in depth, kept the
+    # same on both clusters. Only collectives that cross nodes are exposed.
+    export FI_CXI_RDZV_THRESHOLD=8192
+    export FI_CXI_RDZV_GET_MIN=0
 
 %labels
     org.ncsa.system      delta

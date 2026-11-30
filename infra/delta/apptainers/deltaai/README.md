@@ -86,6 +86,11 @@ job **3166459** on `gh059`.
   `libcxi.so.1` is a hard `DT_NEEDED`. The two clusters are the same shape.
   `libcxi.so.1` being staged is what actually matters — without it libfabric
   does not load at all, and the symptom is "NCCL chose sockets".
+- **"The pair" is baked into `%environment`:** `FI_CXI_RDZV_THRESHOLD=8192` and
+  `FI_CXI_RDZV_GET_MIN=0`. Without it this image silently corrupts cross-node
+  `all_reduce` at ~1 MiB on 5-6% of calls; with it, none (job 3533388).
+  `FI_LOG_LEVEL` is deliberately not set: at `warn`, libfabric's warnings make
+  vec-inf report a running server FAILED (job 3533520). The build checks both.
 - **The HPE Slingshot tuning variables are baked into `%environment`.** vec-inf
   runs `apptainer exec --nv … --containall`, which strips the host
   environment, so everything `nccl-ofi-plugin/1.18.0-cuda129` sets would be
