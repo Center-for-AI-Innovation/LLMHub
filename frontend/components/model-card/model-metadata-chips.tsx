@@ -22,17 +22,12 @@ export const SCALE_COLORS = {
   },
 } as const satisfies Record<string, ScaleColor>;
 
-export function getTypeColor(type: ModelInfo['type']): ScaleColor {
-  switch (type) {
-    case 'Small':
-      return SCALE_COLORS.positive;
-    case 'Medium':
-      return SCALE_COLORS.neutral;
-    case 'Large':
-      return SCALE_COLORS.heavy;
-    default:
-      return SCALE_COLORS.neutral;
-  }
+/**
+ * How a model's type is labelled on chips. The backend defaults a missing
+ * model_type to "LLM", so the same default is shown here.
+ */
+export function formatModelType(modelType: string | null | undefined): string {
+  return modelType ? modelType.replace(/_/g, ' ') : 'LLM';
 }
 
 export function getGpuColor(gpus: number): ScaleColor {
@@ -123,8 +118,8 @@ export function ModelSpecChips({ model }: { model: ModelInfo }) {
       <ModelMetadataChip
         icon={Brain}
         label="Type"
-        value={model.type}
-        color={getTypeColor(model.type)}
+        value={formatModelType(model.modelType)}
+        color={SCALE_COLORS.neutral}
       />
       <ModelMetadataChip
         icon={Cpu}

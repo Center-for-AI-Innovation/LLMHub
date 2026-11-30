@@ -1,3 +1,5 @@
+from uuid import UUID
+
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import create_engine, text
@@ -37,6 +39,10 @@ class FakeDbSession:
 class FakeLLMClient:
     def __init__(self):
         self.calls = []
+        self.models = ["Qwen3-8B", "Gated-7B"]
+
+    def list_available_models(self):
+        return {"success": True, "models": self.models}
 
     def launch_model(
         self,
@@ -56,6 +62,11 @@ class FakeLLMClient:
             }
         )
         return {"success": True, "job_id": "12345", "slurm_job_id": "12345"}
+
+    def get_model_details(self, model_name):
+        # No catalog entry: the memory gate skips, as it does for a model
+        # vec-inf cannot load.
+        return {"success": False, "error": "not in test catalog"}
 
 
 def test_launch_model_persists_cluster_username():
@@ -446,7 +457,7 @@ def _catalog(db, model_id, repo_id, gated=None):
         AvailableModel(
             id=model_id,
             name=model_id,
-            type="small",
+            size="small",
             family="test",
             variant="",
             modelType="LLM",
@@ -462,6 +473,103 @@ def _service():
     service = ModelService()
     service.llm_client = FakeLLMClient()
     return service
+
+
+@pytest.fixture
+def current_models_yaml(monkeypatch, tmp_path):
+    from app.config.config import settings
+    from app.utils.llm_inference import LLMInferenceDirectClient
+
+    path = tmp_path / "models.yaml"
+    path.write_text("models:\n  Qwen3-8B: {}\n  Gated-7B: {}\n")
+    monkeypatch.setattr(settings, "VEC_INF_MODEL_CONFIG", str(path))
+    monkeypatch.setenv("VEC_INF_MODEL_CONFIG", str(path))
+    return path, LLMInferenceDirectClient().list_available_models
+
+
+@pytest.mark.parametrize("gated", [None, "manual"])
+@pytest.mark.parametrize(
+    "yaml_text,expected_error",
+    [
+        ("models:\n  OtherModel: {}\n", "no longer available"),
+        ("models: {}\n", "no longer available"),
+        ("models: [\n", "Unable to verify"),
+    ],
+)
+def test_api_rejects_removed_model_with_deployment_history(
+    monkeypatch, sql_db, current_models_yaml, gated, yaml_text, expected_error
+):
+    from fastapi import HTTPException
+
+    from app.controllers import model_controller
+
+    model_id = "Gated-7B" if gated else "Qwen3-8B"
+    _catalog(sql_db, model_id, "org/model", gated=gated)
+    history = ModelDeployment(
+        modelId=model_id,
+        modelName=model_id,
+        userId=UUID(USER_ID),
+        slurmJobId="123",
+        status="completed",
+    )
+    sql_db.add(history)
+    sql_db.commit()
+    service = _service()
+    path, list_models = current_models_yaml
+    service.llm_client.list_available_models = list_models
+    path.write_text(yaml_text)
+    monkeypatch.setattr(model_controller, "model_service", service)
+
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("Rejected models must not check HF, download, or allocate GPUs")
+
+    for name in (
+        "check_model_hf_access",
+        "start_public_model_download",
+        "start_gated_model_download",
+        "ResourceService",
+    ):
+        monkeypatch.setattr(f"app.services.model_service.{name}", unexpected_call)
+
+    with pytest.raises(HTTPException) as exc:
+        model_controller.create_deployment(
+            deployment=ModelDeploymentCreate(
+                modelId=model_id, modelName="OtherModel", userId=USER_ID
+            ),
+            db=sql_db,
+        )
+
+    assert exc.value.status_code == 400
+    assert expected_error in exc.value.detail
+    assert service.llm_client.calls == []
+    assert sql_db.get(AvailableModel, model_id) is not None
+    sql_db.refresh(history)
+    assert history.status == "completed"
+
+
+@pytest.mark.parametrize("gated", [None, "manual"])
+def test_model_removed_during_download_never_submits(
+    monkeypatch, sql_db, current_models_yaml, gated
+):
+    model_id = "Gated-7B" if gated else "Qwen3-8B"
+    _catalog(sql_db, model_id, "org/model", gated=gated)
+    service = _service()
+    path, list_models = current_models_yaml
+    service.llm_client.list_available_models = list_models
+    monkeypatch.setattr(
+        "app.services.model_service.start_gated_model_download", lambda *a: True
+    )
+    deployment = _launch_while_downloading(monkeypatch, sql_db, service, model_id)
+    assert deployment.status == "downloading"
+
+    path.write_text("models: {}\n")
+    _download_state(monkeypatch, "ready")
+    service.advance_downloading_deployments(sql_db)
+
+    sql_db.refresh(deployment)
+    assert deployment.status == "failed"
+    assert "no longer available" in deployment.errorMessage
+    assert service.llm_client.calls == []
 
 
 def _launch_while_downloading(monkeypatch, db, service, model_id, **kwargs):
@@ -585,6 +693,37 @@ def test_downloading_deployment_launches_once_the_weights_arrive(monkeypatch, sq
     assert call["model_name"] == "Qwen3-8B"
     assert call["params"]["hf_model"] == "Qwen/Qwen3-8B"
     assert call["cluster_username"] == "alice"
+
+
+def test_fit_warning_survives_waiting_for_the_download(monkeypatch, sql_db):
+    """The memory check runs at launch, before the download; the warning must
+    still be on the deployment once its job is submitted."""
+    from app.services.fit_estimator.validator import (
+        ConfigValidation,
+        _empty_breakdown,
+    )
+
+    verdict = ConfigValidation(
+        valid=False,
+        reason="Config exceeds A40 VRAM (over by 3.0 GiB)",
+        per_gpu_breakdown=_empty_breakdown(),
+    )
+    monkeypatch.setattr(
+        "app.services.model_service.check_launch_memory_gate_for_model",
+        lambda *a, **k: verdict,
+    )
+    _catalog(sql_db, "Qwen3-8B", "Qwen/Qwen3-8B")
+    service = _service()
+    deployment = _launch_while_downloading(monkeypatch, sql_db, service, "Qwen3-8B")
+    assert deployment.status == "downloading"
+    assert deployment.resourceAllocation["fitWarning"] == verdict.reason
+
+    _download_state(monkeypatch, "ready")
+    service.advance_downloading_deployments(sql_db)
+
+    sql_db.refresh(deployment)
+    assert deployment.status == "pending"
+    assert deployment.resourceAllocation["fitWarning"] == verdict.reason
 
 
 def test_downloaded_gated_model_launches_from_the_user_copy(monkeypatch, sql_db):
@@ -806,6 +945,152 @@ def test_launch_model_survives_num_gpus_without_num_nodes(monkeypatch):
 
     assert allocated == [2]
     assert result.slurmJobId == "12345"
+
+
+# --- Memory gate (adapted from Ajay's #46 launch-path tests) ---------------
+
+
+class FakeResourceService:
+    def __init__(self):
+        self.allocated = []
+        self.released = []
+
+    def allocate_resources(self, db, resource_type, resource_name, count):
+        self.allocated.append(count)
+        return {"success": True}
+
+    def release_resources(self, db, resource_type, resource_name, count):
+        self.released.append(count)
+
+
+@pytest.fixture()
+def resources(monkeypatch):
+    fake = FakeResourceService()
+    monkeypatch.setattr("app.services.model_service.ResourceService", lambda: fake)
+    return fake
+
+
+def _gate_service(monkeypatch, gate):
+    service = ModelService()
+    service.llm_client = FakeLLMClient()
+    monkeypatch.setattr(
+        "app.services.model_service.check_launch_memory_gate_for_model", gate
+    )
+    return service
+
+
+def _qwen_db():
+    return FakeGatedDbSession(
+        AvailableModel(id="Qwen3-8B", huggingfaceId="Qwen/Qwen3-8B")
+    )
+
+
+def _qwen_deployment(**overrides):
+    payload = {
+        "modelName": "Qwen3-8B",
+        "modelId": "Qwen3-8B",
+        "userId": "11111111-1111-1111-1111-111111111111",
+        "num_gpus": 2,
+        "partition": "gpuA40x4",
+    }
+    payload.update(overrides)
+    return ModelDeploymentCreate(**payload)
+
+
+def test_gate_warning_does_not_block_the_launch(monkeypatch, resources):
+    """A config the memory check thinks won't fit still launches: the
+    estimate is calibrated, not exact. The warning rides on the deployment."""
+    from app.services.fit_estimator.validator import (
+        ConfigValidation,
+        _empty_breakdown,
+    )
+
+    verdict = ConfigValidation(
+        valid=False,
+        reason="Config exceeds A40 VRAM (over by 3.0 GiB)",
+        per_gpu_breakdown=_empty_breakdown(),
+    )
+    service = _gate_service(monkeypatch, lambda *a, **k: verdict)
+
+    result = service.launch_model(db=_qwen_db(), deployment=_qwen_deployment())
+
+    assert resources.allocated == [2]
+    assert len(service.llm_client.calls) == 1
+    assert result.slurmJobId == "12345"
+    assert result.errorMessage is None
+    assert result.resourceAllocation["fitWarning"] == verdict.reason
+
+
+def test_fit_warning_explains_a_later_job_failure():
+    from types import SimpleNamespace
+
+    from app.services.model_service import _job_failure_message
+
+    warned = SimpleNamespace(
+        resourceAllocation={"fitWarning": "Config exceeds A40 VRAM (over by 3.0 GiB)"}
+    )
+    message = _job_failure_message(warned, "Slurm job failed")
+    assert message.startswith("Slurm job failed. This may be why:")
+    assert message.endswith("Config exceeds A40 VRAM (over by 3.0 GiB)")
+
+    # vLLM's own errors end in a period; don't double it.
+    message = _job_failure_message(warned, "See the docs for more details.")
+    assert message.startswith("See the docs for more details. This may be why:")
+
+    for allocation in ({}, None, {"fitWarning": None}):
+        quiet = SimpleNamespace(resourceAllocation=allocation)
+        assert _job_failure_message(quiet, "Slurm job failed") == "Slurm job failed"
+
+
+def test_gate_crash_fails_open(monkeypatch, resources):
+    """An estimator bug must not take down launches."""
+
+    def _boom(*_a, **_k):
+        raise RuntimeError("estimator bug")
+
+    service = _gate_service(monkeypatch, _boom)
+
+    result = service.launch_model(db=_qwen_db(), deployment=_qwen_deployment())
+
+    assert len(service.llm_client.calls) == 1
+    assert resources.released == []
+    assert result.slurmJobId == "12345"
+
+
+def test_gate_sizes_the_launched_model_with_the_users_token(monkeypatch, resources):
+    """The gate sees the access-checked modelId, the server's hf_model and the
+    user's own token -- never the client's modelName or hf_model."""
+    seen = {}
+
+    def _gate(model_name, _details, **kwargs):
+        seen.update(kwargs, model_name=model_name)
+        return None
+
+    model = AvailableModel(id="Qwen3-8B", huggingfaceId="Qwen/Qwen3-8B")
+    service = _gate_service(monkeypatch, _gate)
+
+    service.launch_model(
+        db=FakeGatedDbSession(model),
+        deployment=_qwen_deployment(
+            modelName="Gated-7B",
+            hf_model="attacker/tiny-repo",
+            hf_token="user-token",
+            max_model_len=8192,
+            max_num_seqs=16,
+        ),
+    )
+
+    assert seen == {
+        "model_name": "Qwen3-8B",
+        "hf_model": "Qwen/Qwen3-8B",
+        "partition": "gpuA40x4",
+        "resource_type": None,
+        "max_model_len": 8192,
+        "tensor_parallel_size": 2,
+        "num_nodes": None,
+        "max_num_seqs": 16,
+        "hf_token": "user-token",
+    }
 
 
 def test_each_launch_gets_its_own_vllm_key(monkeypatch, sql_db):
