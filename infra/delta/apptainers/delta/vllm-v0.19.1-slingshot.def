@@ -62,9 +62,12 @@ From: vllm/vllm-openai:v0.19.1
     # No `|| true`: this copy used to be allowed to fail, and when its
     # hardcoded source path disappeared the image would have shipped with no
     # recipe and no error.
+    # VLLM_DEF_NAME is the def actually being built (the sbatch sets it from
+    # VLLM_DEF), so the shipped copy is never a different file of a fixed name.
+    : "${VLLM_DEF_NAME:?VLLM_DEF_NAME is unset -- build with build-vllm-slingshot.sbatch, not apptainer build directly}"
     mkdir -p "${APPTAINER_ROOTFS}/opt/cray-shim/recipe"
     cp -v --no-preserve=ownership,mode,timestamps \
-        "${VLLM_RECIPE_DIR}/vllm-v0.19.1-slingshot.def" \
+        "${VLLM_RECIPE_DIR}/${VLLM_DEF_NAME}" \
         "${VLLM_RECIPE_DIR}/vendor/aws-ofi-nccl/PROVENANCE.md" \
         "${APPTAINER_ROOTFS}/opt/cray-shim/recipe/"
 
