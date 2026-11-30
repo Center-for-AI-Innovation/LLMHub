@@ -312,6 +312,10 @@ PROBE
     find . -name Makefile -type f -exec sed -i 's@ -isystem /usr/include@@g' {} +
     make -j"$(nproc)"
     make install
+    # Apache-2.0 4(a) and 4(d): ship the plugin's LICENSE and NOTICE with the binary.
+    # `make install` installs neither, and the clone is deleted on the next line.
+    install -d /opt/aws-ofi-nccl/share/doc/aws-ofi-nccl
+    install -m 0644 LICENSE NOTICE /opt/aws-ofi-nccl/share/doc/aws-ofi-nccl/
     cd /; rm -rf "$builddir"
 
     # --- 4. make ours the only NCCL net plugin -------------------------------
