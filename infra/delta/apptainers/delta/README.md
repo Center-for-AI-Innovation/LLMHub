@@ -23,8 +23,10 @@ cd infra/delta/apptainers/delta
 sbatch build-vllm-slingshot.sbatch /work/nvme/<allocation>/$USER/vllm-v0.19.1-slingshot.sif
 ```
 
-The output path is required — the image is ~9 GB and belongs on per-cluster
-scratch, not in this checkout or on a quota-bearing `/projects` tree. CPU
+The output path is required — the image is ~9 GB and belongs on scratch
+(`/work/nvme`), not in this checkout or on a quota-bearing `/projects` tree.
+`/work` is one filesystem on Delta and DeltaAI, so give each cluster's image a
+distinct name. CPU
 partition, 16 cores; the validated image took 8 min 38 s end to end (job 21500064).
 
 Do **not** run `apptainer build` on the `.def` directly. `%setup` needs
@@ -51,6 +53,12 @@ Do **not** run `apptainer build` on the `.def` directly. `%setup` needs
 - **The recipe ships inside the image**, at `/opt/cray-shim/recipe/`. A two-step
   build records only a stub as the SIF's `Def.FILE`, so
   `apptainer inspect --deffile` would otherwise succeed and say nothing.
+- **The fabric environment is baked in, and `FI_LOG_LEVEL` is not.** The image
+  sets `FI_CXI_RDZV_THRESHOLD=8192` and `FI_CXI_RDZV_GET_MIN=0` ("the pair"),
+  which stop silent corruption of cross-node `all_reduce` on DeltaAI (job
+  3533388); Delta measured clean without it, so here it is defence in depth,
+  kept the same on both clusters. `FI_LOG_LEVEL=warn` is gone because vec-inf
+  reads libfabric's warnings as a failure. The build checks both in the image.
 
 ## Validate before promoting
 

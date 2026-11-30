@@ -367,7 +367,9 @@ PROBE
     export NCCL_NET_PLUGIN=/opt/aws-ofi-nccl/lib/libnccl-net.so
     # NO FI_PROVIDER_PATH -- see the header. The provider directory is empty
     # on DeltaAI exactly as it is on Delta; libcxi.so.1 is what carries CXI.
-    export FI_LOG_LEVEL=warn
+    # FI_LOG_LEVEL is deliberately NOT set: at "warn", libfabric's warnings land
+    # in the job log, where vec-inf reads them as a failure and reports a
+    # running server FAILED (job 3533520). Set it at run time to debug.
 
     # --- HPE Slingshot tuning, from nccl-ofi-plugin/1.18.0-cuda129 -----------
     # --containall strips the module's environment, so these must live in the
@@ -388,6 +390,11 @@ PROBE
     export FI_CXI_RDZV_EAGER_SIZE=0
     export FI_CXI_DEFAULT_TX_SIZE=2048
     export FI_CXI_RX_MATCH_MODE=hybrid
+    # "The pair": without it, cross-node all_reduce at ~1 MiB is silently
+    # corrupted on 5-6% of calls with this image; with it, none (job 3533388).
+    # send/recv was clean either way. Required for any collective across nodes.
+    export FI_CXI_RDZV_THRESHOLD=8192
+    export FI_CXI_RDZV_GET_MIN=0
 
     # --- vLLM's symmetric-memory all-reduce must be OFF on GH200 -------------
     # Default ON since vLLM v0.11.0, and its eligibility check gates only on

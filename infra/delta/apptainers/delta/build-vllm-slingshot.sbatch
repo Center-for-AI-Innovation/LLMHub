@@ -77,9 +77,10 @@
 # Usage:  cd infra/delta/apptainers/delta
 #         sbatch build-vllm-slingshot.sbatch <OUTPUT_SIF>
 #
-# OUTPUT_SIF is required. The image is ~9 GB: put it on per-cluster scratch
+# OUTPUT_SIF is required. The image is ~9 GB: put it on scratch
 # (e.g. /work/nvme/<allocation>/$USER/), never in this checkout or on a
-# quota-bearing /projects tree.
+# quota-bearing /projects tree. /work is one filesystem on Delta and DeltaAI,
+# so give each cluster's image a distinct name.
 
 set -eo pipefail
 ulimit -c 0     # a SIGSEGV here would otherwise drop multi-GB cores on /projects
@@ -283,7 +284,7 @@ apptainer exec "$STAGE_SIF" bash -c '
   echo "-- kept host libs (should be ~6, NOT the whole ldd list):"; ls -l /opt/cray-shim/lib/ 2>&1
   # CXI is compiled INTO libfabric.so.1 on Delta; the provider dir is empty.
   # Do NOT check for a cxi .so here -- that check would always fail and mean nothing.
-  echo "-- env:"; env | grep -E "NCCL_NET_PLUGIN|NCCL_SOCKET_IFNAME|FI_LOG_LEVEL"
+  echo "-- env:"; env | grep -E "NCCL_NET_PLUGIN|NCCL_SOCKET_IFNAME|FI_CXI_RDZV"
 ' || echo "[WARN] shim verification hit an error"
 
 # These two run as separate exec calls ON PURPOSE. Nesting them inside the
@@ -311,6 +312,19 @@ if _ldd=$(apptainer exec "$STAGE_SIF" env -u LD_LIBRARY_PATH \
     [ "${_nf}" = "0" ] || { echo "   FAIL: shim does NOT survive a cleared LD_LIBRARY_PATH"; FAILS=$((FAILS + 1)); }
 else
     echo "   FAIL: ldd did not run in the image:"; sed -n 's/^/     /p;5q' <<< "$_ldd"
+    FAILS=$((FAILS + 1))
+fi
+
+# The image's own environment: the pair must be set, FI_LOG_LEVEL must not be
+# (see %environment in the def). --containall, as vec-inf runs the image.
+echo "-- fabric env (the pair set, FI_LOG_LEVEL unset):"
+_env=$(apptainer exec --containall "$STAGE_SIF" env 2>&1 || true)
+grep -E '^FI_(CXI_RDZV_THRESHOLD|CXI_RDZV_GET_MIN|LOG_LEVEL)=' <<< "$_env" | sed 's/^/   /' || true
+if grep -qx 'FI_CXI_RDZV_THRESHOLD=8192' <<< "$_env" && grep -qx 'FI_CXI_RDZV_GET_MIN=0' <<< "$_env" \
+        && ! grep -q '^FI_LOG_LEVEL=' <<< "$_env"; then
+    echo "   OK"
+else
+    echo "   FAIL: the image's environment does not carry the pair, or still sets FI_LOG_LEVEL"
     FAILS=$((FAILS + 1))
 fi
 

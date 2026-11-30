@@ -11,9 +11,10 @@
 #       /work/nvme/bfmz/$USER/vllm-v0.28.0-slingshot-deltaai.sif \
 #       .../src/infra/delta/apptainers/deltaai
 #
-# The output path is required: the image is ~9 GB and belongs on per-cluster
-# scratch, never in this checkout and never on a quota-bearing /projects tree
-# (/projects/bfmz is inode-capped and is the only cross-cluster filesystem).
+# The output path is required: the image is ~9 GB and belongs on scratch
+# (/work/nvme), never in this checkout and never on a quota-bearing /projects
+# tree (/projects/bfmz is inode-capped). /work is one filesystem on Delta and
+# DeltaAI, so give each cluster's image a distinct name.
 # =============================================================================
 # Partition: `ghx4` is the default because it allows 2 days and has no
 # per-user running-job cap. For a faster turnaround, override on the command
@@ -135,6 +136,11 @@ apptainer exec --containall "$SIF_TMP" bash -c '
   echo -n "openssl   : "; python3 -c "import ssl; print(ssl.OPENSSL_VERSION)"
   echo -n "plugin    : "; strings /opt/aws-ofi-nccl/lib/libnccl-net-ofi.so | grep -m1 "Initializing aws-ofi-nccl"
   echo    "recipe    : $(ls /opt/cray-shim/recipe/)"
+  # The pair must be set and FI_LOG_LEVEL must not be (see %environment).
+  [ "${FI_CXI_RDZV_THRESHOLD:-}" = 8192 ] && [ "${FI_CXI_RDZV_GET_MIN:-}" = 0 ] \
+    || { echo "FAIL: the pair is not in the image environment"; exit 1; }
+  [ -z "${FI_LOG_LEVEL+x}" ] || { echo "FAIL: the image still sets FI_LOG_LEVEL=${FI_LOG_LEVEL}"; exit 1; }
+  echo    "fabric env: FI_CXI_RDZV_THRESHOLD=8192 FI_CXI_RDZV_GET_MIN=0, FI_LOG_LEVEL unset"
   for f in LICENSE NOTICE; do
     [ -s "/opt/aws-ofi-nccl/share/doc/aws-ofi-nccl/$f" ] || { echo "FAIL: aws-ofi-nccl $f not shipped"; exit 1; }
   done
