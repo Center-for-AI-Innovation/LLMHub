@@ -117,7 +117,7 @@ echo "started: $(date -Is)"
 export VLLM_RECIPE_DIR="$(cd "$(dirname "$DEF")" && pwd)"
 # %setup ships THIS def into the image (whatever VLLM_DEF named), not a fixed name.
 export VLLM_DEF_NAME="$(basename "$DEF")"
-for _need in vendor/aws-ofi-nccl/lib/libnccl-net-ofi.so vendor/aws-ofi-nccl/PROVENANCE.md; do
+for _need in vendor/aws-ofi-nccl/lib/libnccl-net-ofi.so vendor/aws-ofi-nccl/PROVENANCE.md vendor/aws-ofi-nccl/LICENSE vendor/aws-ofi-nccl/NOTICE; do
     [ -f "${VLLM_RECIPE_DIR}/${_need}" ] || { echo "FATAL: missing ${VLLM_RECIPE_DIR}/${_need}"; exit 1; }
 done
 echo "recipe:  ${VLLM_RECIPE_DIR}"
@@ -168,7 +168,7 @@ echo "    /var/tmp fstype=$(stat -f -c %T /var/tmp)  $(df -h /var/tmp | tail -1 
 # Is /tmp per-job here? On DeltaAI it is (Slurm job_container/tmpfs) and starts
 # empty; the Delta failures showed 25 GB of other jobs' leftovers at job start.
 echo "    /tmp in use at job start: $(df -h /tmp | tail -1 | awk '{print $3}')  entries: $(ls -1 /tmp 2>/dev/null | wc -l)"
-echo "    job_container/tmpfs configured: $(scontrol show config 2>/dev/null | grep -ci 'job_container' || echo 0)"
+echo "    job_container/tmpfs configured: $(scontrol show config 2>/dev/null | grep -ci 'job_container' || true)"
 echo
 
 # --- step 1/2: def -> sandbox (runs %setup/%post under proot) -----------------
@@ -242,7 +242,7 @@ echo "=== provenance: is the REAL recipe recoverable? ==="
 # Do NOT assert on the mere presence of a Def.FILE descriptor. In a two-step
 # build it exists and is a 66-byte stub naming the sandbox path -- inspect
 # --deffile succeeds and tells you nothing. Assert on CONTENT.
-_def_lines=$(apptainer inspect --deffile "$STAGE_SIF" 2>/dev/null | wc -l)
+_def_lines=$(apptainer inspect --deffile "$STAGE_SIF" 2>/dev/null | wc -l || true)   # informational; must not end the job
 echo "  Def.FILE descriptor: ${_def_lines} lines (a stub is ~2 -- expected here)"
 # The redirect must happen INSIDE the container: a bare `cmd < /opt/...` opens
 # the path on the host, which does not exist, and the check reported FAIL on
@@ -339,7 +339,8 @@ cp "$STAGE_SIF" "${OUT_SIF}.partial"
 mv "${OUT_SIF}.partial" "$OUT_SIF"
 chmod 0755 "$OUT_SIF"
 ls -lh "$OUT_SIF"
-sha256sum "$OUT_SIF" | tee "${OUT_SIF}.sha256"
+# Relative name, so `sha256sum -c` works beside wherever the image is copied.
+(cd "$(dirname "$OUT_SIF")" && sha256sum "$(basename "$OUT_SIF")") | tee "${OUT_SIF}.sha256"
 echo "finished: $(date -Is)"
 
 cat <<'NEXT'
