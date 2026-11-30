@@ -69,6 +69,8 @@ From: vllm/vllm-openai:v0.19.1
     cp -v --no-preserve=ownership,mode,timestamps \
         "${VLLM_RECIPE_DIR}/${VLLM_DEF_NAME}" \
         "${VLLM_RECIPE_DIR}/vendor/aws-ofi-nccl/PROVENANCE.md" \
+        "${VLLM_RECIPE_DIR}/vendor/aws-ofi-nccl/LICENSE" \
+        "${VLLM_RECIPE_DIR}/vendor/aws-ofi-nccl/NOTICE" \
         "${APPTAINER_ROOTFS}/opt/cray-shim/recipe/"
 
     # --- Cray libfabric 2.3.1 incl. the CXI provider ---
@@ -132,6 +134,11 @@ From: vllm/vllm-openai:v0.19.1
     # The pruning is done HERE rather than by trimming %files because the
     # gap set depends on the base image and must be recomputed, not assumed.
     echo "=== pruning staged host libs against what the container provides ==="
+    # An empty or unreadable ldconfig cache would make every staged host lib a
+    # "GAP" and keep all of them -- host OpenSSL 3.2.2 and libresolv included,
+    # ahead of the container's. The v0.19.1 base lists ~400 entries.
+    _ncache=$(ldconfig -p 2>/dev/null | wc -l)
+    [ "$_ncache" -gt 100 ] || { echo "FATAL: ldconfig -p lists only ${_ncache} entries -- refusing to prune against it"; exit 1; }
     for f in /opt/cray-shim/staging/*; do
         [ -e "$f" ] || continue
         soname=$(basename "$f")
@@ -143,6 +150,10 @@ From: vllm/vllm-openai:v0.19.1
             mv "$f" /opt/cray-shim/lib/
         fi
     done
+    # The host's OpenSSL must never be kept: it would shadow the container's.
+    if ls /opt/cray-shim/lib/ 2>/dev/null | grep -qE '^lib(ssl|crypto)\.so'; then
+        echo "FATAL: host libssl/libcrypto kept in /opt/cray-shim/lib -- the prune did not see the container's copies"; exit 1
+    fi
     rmdir /opt/cray-shim/staging 2>/dev/null || true
     echo "--- kept: ---"; ls -l /opt/cray-shim/lib/
 

@@ -54,5 +54,5 @@ $ nm -a lib/libnccl-net-ofi.so | grep -c 'cudart_static\|__cudart'
 
 `DT_NEEDED` includes `libstdc++.so.6` and `libc.so.6`, which resolve to the
 **container's** glibc, not the host's. This plugin was built on RHEL 9.6
-(glibc 2.34); the Ubuntu 24.04 base is glibc 2.39, so it is satisfied. Base on
+(glibc 2.34); the `vllm/vllm-openai:v0.19.1` base is Ubuntu 22.04 with glibc 2.35, so it is satisfied. Base on
 anything older and it fails at dlopen with a `GLIBC_2.x` version error.
