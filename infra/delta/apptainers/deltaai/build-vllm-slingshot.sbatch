@@ -7,8 +7,8 @@
 #   sbatch build-vllm-slingshot.sbatch <output.sif> [recipe-dir]
 #
 # e.g. from a dev session's run/ directory:
-#   sbatch .../build-vllm-slingshot.sbatch \\
-#       /work/nvme/bfmz/$USER/vllm-v0.28.0-slingshot-deltaai.sif \\
+#   sbatch .../build-vllm-slingshot.sbatch \
+#       /work/nvme/bfmz/$USER/vllm-v0.28.0-slingshot-deltaai.sif \
 #       .../src/infra/delta/apptainers/deltaai
 #
 # The output path is required: the image is ~9 GB and belongs on per-cluster
@@ -84,6 +84,8 @@ cleanup() {
     chmod -R u+rwX "$SANDBOX" 2>/dev/null || true
     # Deliberately NOT removing CACHE_BASE -- see above.
     rm -rf "$TMP_BASE" "$SANDBOX" 2>/dev/null || true
+    # The unpublished image, if the job ends before the final mv (see SIF_TMP).
+    rm -f "${SIF_TMP:-}" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -96,52 +98,69 @@ echo "  apptainer: $(apptainer --version)"
 echo "============================================================"
 
 mkdir -p "$(dirname "$SIF_OUT")"
-rm -f "$SIF_OUT"
+# Build beside SIF_OUT under a temporary name, and move it into place only after
+# every check below passes. A failed or timed-out rebuild then leaves the previous
+# image at SIF_OUT, and an image that fails a check never reaches it: the EXIT trap
+# deletes the partial. Same directory, so the final mv is a rename.
+SIF_TMP="${SIF_OUT}.partial-${SLURM_JOB_ID:-$$}"
+rm -f "$SIF_TMP"
 
 # One-shot build first. This is proven on DeltaAI -- apptainer 1.4.2 packs a
 # 5.7 GB image without trouble (bbka DeltaAI-python-installs, job 1958004).
 # Delta's mksquashfs SIGSEGV is an apptainer 1.5.1 + bundled-mksquashfs-4.7.5
 # fault and does not apply at this version. The fallback below exists because
 # this image is larger than the one that proved it, not because it is expected.
-if apptainer build --nv "$SIF_OUT" "$DEF"; then
+if apptainer build --nv "$SIF_TMP" "$DEF"; then
     echo "=== one-shot build OK ==="
 else
     echo "=== one-shot build FAILED -- retrying as sandbox + IGNORE_PROOT pack ==="
-    rm -f "$SIF_OUT"
+    rm -f "$SIF_TMP"
     apptainer build --nv --sandbox "$SANDBOX" "$DEF"
     # Scope IGNORE_PROOT to the PACK step only: %post genuinely needs proot's
     # fakeroot here (no apptainer-suid, no /etc/subuid entry for this user --
     # measured job 3166459).
     APPTAINER_IGNORE_PROOT=1 \
-        apptainer build --mksquashfs-args "-processors ${SLURM_CPUS_PER_TASK}" "$SIF_OUT" "$SANDBOX"
+        apptainer build --mksquashfs-args "-processors ${SLURM_CPUS_PER_TASK}" "$SIF_TMP" "$SANDBOX"
 fi
 
-ls -lh "$SIF_OUT"
-echo "sha256: $(sha256sum "$SIF_OUT" | cut -d' ' -f1)"
+ls -lh "$SIF_TMP"
+echo "sha256: $(sha256sum "$SIF_TMP" | cut -d' ' -f1)"
 
 echo
 echo "=== in-image checks (no fabric needed) ==="
-apptainer exec --containall "$SIF_OUT" bash -c '
+apptainer exec --containall "$SIF_TMP" bash -c '
   set -e
   echo -n "vllm      : "; python3 -c "import vllm; print(vllm.__version__)"
   echo -n "ray       : "; python3 -c "import ray; print(ray.__version__)"
   echo -n "openssl   : "; python3 -c "import ssl; print(ssl.OPENSSL_VERSION)"
   echo -n "plugin    : "; strings /opt/aws-ofi-nccl/lib/libnccl-net-ofi.so | grep -m1 "Initializing aws-ofi-nccl"
   echo    "recipe    : $(ls /opt/cray-shim/recipe/)"
+  for f in LICENSE NOTICE; do
+    [ -s "/opt/aws-ofi-nccl/share/doc/aws-ofi-nccl/$f" ] || { echo "FAIL: aws-ofi-nccl $f not shipped"; exit 1; }
+  done
+  echo    "license   : /opt/aws-ofi-nccl/share/doc/aws-ofi-nccl/ LICENSE NOTICE"
   echo "ldd plugin (no \"not found\" expected):"
   ldd /opt/aws-ofi-nccl/lib/libnccl-net-ofi.so | sed "s/^/    /"
-  ! ldd /opt/aws-ofi-nccl/lib/libnccl-net-ofi.so | grep -q "not found"
+  # An explicit exit: set -e ignores a command negated with !, so a bare
+  # `! ldd ... | grep -q` fails the check only while it is the last line.
+  if ldd /opt/aws-ofi-nccl/lib/libnccl-net-ofi.so | grep -q "not found"; then
+    echo "FAIL: the plugin has unresolved libraries"; exit 1
+  fi
 '
 
 echo
 echo "=== GPU smoke (this node) ==="
-apptainer exec --nv "$SIF_OUT" python3 -c "
+# --containall, as vec-inf launches the image: without it, the mounted home's
+# ~/.local site-packages and a host PYTHONPATH can shadow the image's own torch.
+apptainer exec --nv --containall "$SIF_TMP" python3 -c "
 import torch
 print('torch', torch.__version__, 'cuda', torch.version.cuda)
 print('device', torch.cuda.get_device_name(0))
 x = torch.randn(512, 512, device='cuda'); print('matmul', (x @ x.T).shape, 'OK')
 "
 
+mv -f "$SIF_TMP" "$SIF_OUT"
+ls -lh "$SIF_OUT"
 echo
-echo "=== built. NEXT: the two-node NCCL gate before any promotion. ==="
-echo "    CXI must be SELECTED, not merely present."
+echo "=== built and checked: ${SIF_OUT} ==="
+echo "    NEXT: the two-node NCCL gate before any promotion. CXI must be SELECTED, not merely present."
