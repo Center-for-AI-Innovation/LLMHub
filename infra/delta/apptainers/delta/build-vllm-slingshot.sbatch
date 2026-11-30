@@ -91,6 +91,17 @@ DEF="${VLLM_DEF:-${_here}/vllm-v0.19.1-slingshot.def}"
 IMAGE_TAG="${IMAGE_TAG:-v0.19.1}"
 OUT_SIF="${1:-${VLLM_OUT_SIF:-}}"
 [ -n "$OUT_SIF" ] || { echo "FATAL: pass the output path: sbatch build-vllm-slingshot.sbatch /work/nvme/<alloc>/\$USER/vllm-${IMAGE_TAG}-slingshot.sif"; exit 1; }
+# Check the output path now, not after a 10-minute build: a relative path
+# resolves against the spool/submit dir, a directory would swallow the image,
+# and an unwritable parent loses it at the very end.
+case "$OUT_SIF" in
+    /projects/*) echo "FATAL: refusing to write the image under /projects (inode-capped, cross-cluster) -- use /work/nvme"; exit 1 ;;
+    /*) ;;
+    *) echo "FATAL: give an absolute output path, not '${OUT_SIF}'"; exit 1 ;;
+esac
+[ ! -d "$OUT_SIF" ] || { echo "FATAL: output path is a directory: ${OUT_SIF}"; exit 1; }
+mkdir -p "$(dirname "$OUT_SIF")" && [ -w "$(dirname "$OUT_SIF")" ] \
+    || { echo "FATAL: cannot write to $(dirname "$OUT_SIF")"; exit 1; }
 COMP="${SQUASHFS_COMP:-gzip}"
 
 echo "=== build-vllm-slingshot (two-step) ==="
@@ -104,6 +115,8 @@ echo "started: $(date -Is)"
 # %setup reads the plugin and ships the recipe from here. Check now, not
 # twenty minutes into the rootfs unpack.
 export VLLM_RECIPE_DIR="$(cd "$(dirname "$DEF")" && pwd)"
+# %setup ships THIS def into the image (whatever VLLM_DEF named), not a fixed name.
+export VLLM_DEF_NAME="$(basename "$DEF")"
 for _need in vendor/aws-ofi-nccl/lib/libnccl-net-ofi.so vendor/aws-ofi-nccl/PROVENANCE.md; do
     [ -f "${VLLM_RECIPE_DIR}/${_need}" ] || { echo "FATAL: missing ${VLLM_RECIPE_DIR}/${_need}"; exit 1; }
 done
@@ -111,10 +124,12 @@ echo "recipe:  ${VLLM_RECIPE_DIR}"
 echo "plugin:  $(sha256sum "${VLLM_RECIPE_DIR}/vendor/aws-ofi-nccl/lib/libnccl-net-ofi.so" | cut -c1-16)..."
 echo
 
-WORK="${SLURM_TMPDIR:-/tmp}/vllm-slingshot-${SLURM_JOB_ID:-$$}"
+# mktemp -d: a fresh 0700 directory owned by this user. Delta's /tmp is shared
+# between jobs and SLURM_TMPDIR is unset, so a predictable name could be
+# pre-created by someone else, who could then swap the staged image.
+WORK="$(mktemp -d "${SLURM_TMPDIR:-/tmp}/vllm-slingshot-${SLURM_JOB_ID:-$$}.XXXXXX")"
 SANDBOX="${WORK}/sandbox"
 STAGE_SIF="${WORK}/vllm-${IMAGE_TAG}-slingshot.sif"
-mkdir -p "$WORK"
 export APPTAINER_CACHEDIR="${WORK}/cache" APPTAINER_TMPDIR="${WORK}/tmp"
 mkdir -p "$APPTAINER_CACHEDIR" "$APPTAINER_TMPDIR"
 
@@ -232,12 +247,16 @@ echo "  Def.FILE descriptor: ${_def_lines} lines (a stub is ~2 -- expected here)
 # The redirect must happen INSIDE the container: a bare `cmd < /opt/...` opens
 # the path on the host, which does not exist, and the check reported FAIL on
 # an image that did ship the recipe (job 21500064).
-_shipped=$(apptainer exec "$STAGE_SIF" sh -c 'wc -l < /opt/cray-shim/recipe/vllm-v0.19.1-slingshot.def' 2>/dev/null || echo 0)
-if [ "${_shipped}" -gt 50 ]; then
+# Checks below that must hold count into FAILS; the image is published only
+# if FAILS is still 0 (see "publish").
+FAILS=0
+_shipped=$(apptainer exec "$STAGE_SIF" sh -c "wc -l < /opt/cray-shim/recipe/${VLLM_DEF_NAME}" 2>/dev/null || echo 0)
+if apptainer exec "$STAGE_SIF" cat "/opt/cray-shim/recipe/${VLLM_DEF_NAME}" 2>/dev/null | cmp -s - "$DEF"; then
     echo "  recipe shipped in-image: ${_shipped} lines at"
-    echo "    /opt/cray-shim/recipe/vllm-v0.19.1-slingshot.def   <- this is the real one"
+    echo "    /opt/cray-shim/recipe/${VLLM_DEF_NAME}   <- identical to ${DEF}"
 else
-    echo "  FAIL: recipe NOT shipped in-image; this artifact is not self-describing"
+    echo "  FAIL: /opt/cray-shim/recipe/${VLLM_DEF_NAME} is missing or differs from ${DEF}; this artifact is not self-describing"
+    FAILS=$((FAILS + 1))
 fi
 echo
 
@@ -273,18 +292,27 @@ apptainer exec "$STAGE_SIF" bash -c '
 # check -- the most important one here -- never ran at all. It printed a [WARN]
 # rather than passing silently, which is the only reason it was noticed.
 echo "-- cxi markers in injected libfabric:"
-apptainer exec "$STAGE_SIF" python3 -c \
-  "d=open('/opt/cray-shim/lib/libfabric.so.1','rb').read(); n=d.count(b'cxi_'); print('   markers:',n); print('   OK' if n>0 else '   FAIL: no cxi')" 2>&1 || true
+_cxi=$(apptainer exec "$STAGE_SIF" python3 -c \
+  "d=open('/opt/cray-shim/lib/libfabric.so.1','rb').read(); n=d.count(b'cxi_'); print('   markers:',n); print('   OK' if n>0 else '   FAIL: no cxi')" 2>&1 || true)
+echo "$_cxi"
+grep -qx '   OK' <<< "$_cxi" || { echo "   FAIL: cxi markers not confirmed"; FAILS=$((FAILS + 1)); }
 
 # The shim must resolve from the ldconfig cache ALONE. If it only resolves via
 # %environment, any job that resets LD_LIBRARY_PATH (module load, srun
 # --export, a user script) loses it and NCCL falls back to sockets -- silently,
 # looking like a performance problem rather than a broken image.
 echo "-- ldd with LD_LIBRARY_PATH CLEARED (0 not-found required):"
-_nf=$(apptainer exec "$STAGE_SIF" env -u LD_LIBRARY_PATH \
-        ldd /opt/aws-ofi-nccl/lib/libnccl-net-ofi.so 2>&1 | grep -c 'not found' || true)
-echo "   not-found: ${_nf}"
-[ "${_nf}" = "0" ] || echo "   FAIL: shim does NOT survive a cleared LD_LIBRARY_PATH"
+# Capture first: if apptainer exec or ldd itself fails, grep -c would count 0
+# "not found" lines and the check would pass on nothing.
+if _ldd=$(apptainer exec "$STAGE_SIF" env -u LD_LIBRARY_PATH \
+        ldd /opt/aws-ofi-nccl/lib/libnccl-net-ofi.so 2>&1) && grep -q '=>' <<< "$_ldd"; then
+    _nf=$(grep -c 'not found' <<< "$_ldd" || true)
+    echo "   not-found: ${_nf}"
+    [ "${_nf}" = "0" ] || { echo "   FAIL: shim does NOT survive a cleared LD_LIBRARY_PATH"; FAILS=$((FAILS + 1)); }
+else
+    echo "   FAIL: ldd did not run in the image:"; sed -n 's/^/     /p;5q' <<< "$_ldd"
+    FAILS=$((FAILS + 1))
+fi
 
 # Host libs resolving against container libs of the same SONAME but a different
 # build show up here. Not fatal, but it is the aggressive-prune counterpart to
@@ -301,7 +329,11 @@ apptainer exec "$STAGE_SIF" python3 -c 'import vllm; print("vllm", vllm.__versio
 echo
 
 # --- publish to OUTPUT_SIF (NOT to /sw/llmhub) ---------------------------------
-mkdir -p "$(dirname "$OUT_SIF")"
+if [ "$FAILS" -gt 0 ]; then
+    echo "FATAL: ${FAILS} required check(s) failed above -- NOT publishing to ${OUT_SIF}."
+    echo "       (set KEEP_WORK=1 to keep the staged image for inspection)"
+    exit 1
+fi
 df -h "$(dirname "$OUT_SIF")" | tail -1
 cp "$STAGE_SIF" "${OUT_SIF}.partial"
 mv "${OUT_SIF}.partial" "$OUT_SIF"
