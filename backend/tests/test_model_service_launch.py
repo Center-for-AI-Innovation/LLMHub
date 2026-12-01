@@ -44,6 +44,9 @@ class FakeLLMClient:
     def list_available_models(self):
         return {"success": True, "models": self.models}
 
+    def check_launch_shape(self, model_name, params):
+        return None
+
     def launch_model(
         self,
         model_name,
