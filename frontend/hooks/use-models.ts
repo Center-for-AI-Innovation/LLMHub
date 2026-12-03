@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { type LaunchDefaults } from '@/app/api/launch-defaults/route';
 import { type SlurmAccounts } from '@/app/api/slurm-accounts/route';
+import type { ModelSize } from '@/lib/models/types';
 
 import { type ShareDeploymentResponse } from '@/lib/models/deployment-sharing';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -73,7 +74,7 @@ export interface ModelInfo {
   name?: string;
   description: string;
   status: 'warm' | 'cold';
-  type: 'Small' | 'Medium' | 'Large';
+  size: ModelSize;
   family: string;
   variant: string;
   modelType?: string;
@@ -422,7 +423,6 @@ export function useLaunchModel() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deployments'] });
-      queryClient.invalidateQueries({ queryKey: ['vllm-deployment'] });
       queryClient.invalidateQueries({ queryKey: ['chat-models'] });
     },
   });
@@ -444,7 +444,6 @@ export function useStopModel() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deployments'] });
-      queryClient.invalidateQueries({ queryKey: ['vllm-deployment'] });
       queryClient.invalidateQueries({ queryKey: ['chat-models'] });
     },
   });
