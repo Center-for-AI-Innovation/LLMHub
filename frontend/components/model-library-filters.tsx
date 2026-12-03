@@ -37,17 +37,15 @@ export function ModelFilterPanel({
 }: FilterPanelProps) {
   const hidden = new Set(filters.hiddenTypes);
 
+  if (gpuSteps.length === 0) {
+    return <p className="text-xs text-muted-foreground">Loading filters…</p>;
+  }
+
   function toggleType(type: string, shown: boolean) {
-    const next = new Set(hidden);
-    if (shown) next.delete(type);
-    else next.add(type);
-    onChange({
-      ...filters,
-      hiddenTypes: [
-        ...typeOptions.filter((t) => next.has(t)),
-        ...[...next].filter((t) => !typeOptions.includes(t)),
-      ],
-    });
+    const hiddenTypes = shown
+      ? filters.hiddenTypes.filter((t) => t !== type)
+      : [...filters.hiddenTypes, type];
+    onChange({ ...filters, hiddenTypes });
   }
 
   // The slider moves over positions in gpuSteps, so it snaps to real GPU counts.

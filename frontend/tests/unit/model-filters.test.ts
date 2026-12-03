@@ -9,6 +9,7 @@ import {
   modelGpuCount,
   modelTypeLabel,
   modelTypeOptions,
+  snapFiltersToSteps,
 } from '@/lib/models/filters';
 import type { ModelInfo } from '@/lib/models/types';
 
@@ -72,6 +73,35 @@ describe('model filters', () => {
     const shown = filterModels(catalog, { ...EMPTY_MODEL_FILTERS, minContext: 32768 });
     expect(ids(shown)).toEqual(['llm-8', 'vlm-2']);
     expect(activeFilterCount({ ...EMPTY_MODEL_FILTERS, minContext: 32768, hideGated: true })).toBe(2);
+  });
+
+  it('matches known types in any case', () => {
+    const lower = [model('a', 'vlm', 1), model('b', 'VLM', 1), model('c', 'text_embedding', 1)];
+    expect(modelTypeOptions(lower)).toEqual(['VLM', 'Text_Embedding']);
+    expect(ids(filterModels(lower, { ...EMPTY_MODEL_FILTERS, hiddenTypes: ['VLM'] }))).toEqual([
+      'c',
+    ]);
+  });
+
+  it('snaps saved bounds to the current stops, so the sliders show what is applied', () => {
+    const snapped = snapFiltersToSteps(
+      { ...EMPTY_MODEL_FILTERS, gpuRange: [5, 7], minContext: 30000 },
+      [1, 2, 4, 8],
+      [4096, 32768, 131072],
+    );
+    expect(snapped.gpuRange).toEqual([4, 8]);
+    expect(snapped.minContext).toBe(32768);
+    // Snapping onto the full range or the first context stop means no limit.
+    const cleared = snapFiltersToSteps(
+      { ...EMPTY_MODEL_FILTERS, gpuRange: [1, 9], minContext: 5000 },
+      [1, 2, 4, 8],
+      [4096, 32768],
+    );
+    expect(cleared.gpuRange).toBeNull();
+    expect(cleared.minContext).toBeNull();
+    // With no stops yet (catalog loading), saved values are left alone.
+    const loading = { ...EMPTY_MODEL_FILTERS, gpuRange: [2, 4] as [number, number] };
+    expect(snapFiltersToSteps(loading, [], [])).toEqual(loading);
   });
 
   it('lists known types first with readable labels, and new types after', () => {

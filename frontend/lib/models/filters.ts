@@ -28,9 +28,14 @@ const TYPE_LABELS: Record<string, string> = {
   Reward_Modeling: 'Reward',
 };
 
-// The backend defaults a missing model_type to "LLM".
-export function modelTypeOf(model: Pick<ModelInfo, 'modelType'>): string {
-  return model.modelType || 'LLM';
+const CANONICAL_TYPES = Object.fromEntries(
+  Object.keys(TYPE_LABELS).map((type) => [type.toLowerCase(), type]),
+);
+
+// The backend defaults a missing model_type to "LLM"; known types match in any case.
+export function modelTypeOf(model: { modelType?: string | null }): string {
+  const type = model.modelType || 'LLM';
+  return CANONICAL_TYPES[type.toLowerCase()] ?? type;
 }
 
 export function modelTypeLabel(modelType: string): string {
@@ -60,6 +65,33 @@ export function contextLengthSteps(models: FilterableModel[]): number[] {
     .map((model) => model.specs?.contextLength || 0)
     .filter((length) => length > 0);
   return [...new Set(lengths)].sort((a, b) => a - b);
+}
+
+function nearestStep(steps: number[], value: number): number {
+  return steps.reduce((best, step) =>
+    Math.abs(step - value) < Math.abs(best - value) ? step : best,
+  );
+}
+
+/** Snap saved bounds to the current stops, so the sliders show exactly what is applied. */
+export function snapFiltersToSteps(
+  filters: ModelFilters,
+  gpuSteps: number[],
+  contextSteps: number[],
+): ModelFilters {
+  let { gpuRange, minContext } = filters;
+  if (gpuRange && gpuSteps.length > 0) {
+    const low = nearestStep(gpuSteps, gpuRange[0]);
+    const high = nearestStep(gpuSteps, gpuRange[1]);
+    const isFull = low === gpuSteps[0] && high === gpuSteps[gpuSteps.length - 1];
+    gpuRange = isFull ? null : [low, high];
+  }
+  if (minContext !== null && contextSteps.length > 0) {
+    const snapped = nearestStep(contextSteps, minContext);
+    // The first stop is the smallest context in the catalog, i.e. no limit.
+    minContext = snapped === contextSteps[0] ? null : snapped;
+  }
+  return { ...filters, gpuRange, minContext };
 }
 
 export function activeFilterCount(filters: ModelFilters): number {

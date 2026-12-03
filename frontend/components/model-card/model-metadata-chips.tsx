@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils';
 import { Brain, Cpu, Hash, Calendar, Lock, type LucideIcon } from 'lucide-react';
 import type { ModelInfo } from '@/hooks/use-models';
+import { modelGpuCount, modelTypeLabel, modelTypeOf } from '@/lib/models/filters';
 
 export type ScaleColor = {
   chipClass: string;
@@ -27,7 +28,7 @@ export const SCALE_COLORS = {
  * model_type to "LLM", so the same default is shown here.
  */
 export function formatModelType(modelType: string | null | undefined): string {
-  return modelType ? modelType.replace(/_/g, ' ') : 'LLM';
+  return modelTypeLabel(modelTypeOf({ modelType }));
 }
 
 export function getGpuColor(gpus: number): ScaleColor {
@@ -124,8 +125,8 @@ export function ModelSpecChips({ model }: { model: ModelInfo }) {
       <ModelMetadataChip
         icon={Cpu}
         label="GPUs"
-        value={String(model.specs.gpus)}
-        color={getGpuColor(model.specs.gpus)}
+        value={String(modelGpuCount(model))}
+        color={getGpuColor(modelGpuCount(model))}
       />
       <ModelMetadataChip
         icon={Hash}

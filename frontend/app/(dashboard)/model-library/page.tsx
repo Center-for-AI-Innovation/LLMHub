@@ -32,10 +32,12 @@ import { toast } from '@/components/ui/use-toast';
 import { isActiveDeploymentStatus } from '@/lib/models/deployment-status';
 import {
   EMPTY_MODEL_FILTERS,
+  activeFilterCount,
   contextLengthSteps,
   filterModels,
   gpuCountSteps,
   modelTypeOptions,
+  snapFiltersToSteps,
   type ModelFilters,
 } from '@/lib/models/filters';
 
@@ -64,7 +66,11 @@ function ModelLibraryPageInner() {
     error: modelsError,
   } = useModels(debouncedSearchQuery);
   // Filter options come from the whole catalog, so a search doesn't move the sliders.
-  const { data: catalogModels = [] } = useModels('');
+  const { data: catalogModels = [] } = useModels();
+  const gpuSteps = gpuCountSteps(catalogModels);
+  const contextSteps = contextLengthSteps(catalogModels);
+  // What the sliders show is exactly what gets applied.
+  const appliedFilters = snapFiltersToSteps(filters, gpuSteps, contextSteps);
 
   const {
     data: deployments = [],
@@ -92,8 +98,9 @@ function ModelLibraryPageInner() {
           isActiveDeploymentStatus(d.status),
       ),
   );
-  const availableModels = filterModels(undeployedModels, filters);
-  const isFiltered = availableModels.length < undeployedModels.length;
+  const availableModels = filterModels(undeployedModels, appliedFilters);
+  const isFiltered =
+    activeFilterCount(appliedFilters) > 0 && undeployedModels.length > 0;
 
   const availableModelIds = availableModels.map((model) => model.id);
 
@@ -209,11 +216,11 @@ function ModelLibraryPageInner() {
           </Button> */}
           <div className="ml-auto">
             <ModelLibraryFilters
-              filters={filters}
+              filters={appliedFilters}
               onChange={setFilters}
               typeOptions={modelTypeOptions(catalogModels)}
-              gpuSteps={gpuCountSteps(catalogModels)}
-              contextSteps={contextLengthSteps(catalogModels)}
+              gpuSteps={gpuSteps}
+              contextSteps={contextSteps}
             />
           </div>
           <div className="relative w-56 sm:w-64">
@@ -245,7 +252,13 @@ function ModelLibraryPageInner() {
           </ModelContext.Provider>
         ) : isFiltered ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
-            <h3 className="text-2xl font-medium mb-3">No models match these filters</h3>
+            <h3 className="text-2xl font-medium mb-3">
+              {isSearching ? (
+                <>No models match &ldquo;{debouncedSearchQuery}&rdquo; with these filters</>
+              ) : (
+                'No models match these filters'
+              )}
+            </h3>
             <Button variant="outline" onClick={() => setFilters(EMPTY_MODEL_FILTERS)}>
               Reset filters
             </Button>

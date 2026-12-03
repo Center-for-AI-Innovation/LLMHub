@@ -14,14 +14,17 @@ globalThis.ResizeObserver ??= class {
 
 const typeOptions = ['LLM', 'VLM', 'Text_Embedding', 'Reward_Modeling'];
 
-function renderPanel(filters: ModelFilters = EMPTY_MODEL_FILTERS) {
+function renderPanel(
+  filters: ModelFilters = EMPTY_MODEL_FILTERS,
+  gpuSteps = [1, 2, 4, 8],
+) {
   const onChange = vi.fn();
   render(
     <ModelFilterPanel
       filters={filters}
       onChange={onChange}
       typeOptions={typeOptions}
-      gpuSteps={[1, 2, 4, 8]}
+      gpuSteps={gpuSteps}
       contextSteps={[4096, 32768, 131072]}
     />,
   );
@@ -45,7 +48,7 @@ describe('ModelFilterPanel', () => {
     fireEvent.click(screen.getByLabelText('VLM'));
     expect(onChange).toHaveBeenCalledWith({
       ...EMPTY_MODEL_FILTERS,
-      hiddenTypes: ['VLM', 'Text_Embedding'],
+      hiddenTypes: expect.arrayContaining(['VLM', 'Text_Embedding']),
     });
   });
 
@@ -89,8 +92,14 @@ describe('ModelFilterPanel', () => {
     fireEvent.click(screen.getByLabelText('VLM'));
     expect(onChange).toHaveBeenCalledWith({
       ...EMPTY_MODEL_FILTERS,
-      hiddenTypes: ['VLM', 'Speech'],
+      hiddenTypes: expect.arrayContaining(['VLM', 'Speech']),
     });
+  });
+
+  it('shows a loading message until the catalog has loaded', () => {
+    renderPanel(EMPTY_MODEL_FILTERS, []);
+    expect(screen.getByText('Loading filters…')).toBeTruthy();
+    expect(screen.queryByRole('slider')).toBeNull();
   });
 
   it('screen readers hear real GPU counts and context lengths', () => {
