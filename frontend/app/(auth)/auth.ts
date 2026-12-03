@@ -65,6 +65,7 @@ const authPlugins = authConfig.isCilogonEnabled
               if (state) {
                 cilogonIdentities.set(state, {
                   eppn,
+                  subject: String(profile.id),
                 });
               }
 

@@ -10,6 +10,7 @@ export const DELTA_UNAUTHORIZED_OAUTH_ERROR = 'access_denied';
 
 export type CilogonIdentity = {
   eppn: string | null;
+  subject: string;
 };
 
 type AuthHookContext = {
@@ -63,6 +64,17 @@ export function assertDeltaAuthorized(
   const eppn = identity?.eppn;
   if (isEppnAuthorizedByOauthMapfile(eppn, mapfilePath)) {
     return;
+  }
+
+  if (identity) {
+    console.warn(
+      '[security] CILogon authentication succeeded and mapfile authorization was denied',
+      {
+        subject: identity.subject,
+        eppn,
+        reason: eppn ? 'mapfile_check_failed' : 'missing_eppn',
+      },
+    );
   }
 
   if (ctx && isOAuthCallbackPath(ctx.path)) {

@@ -77,6 +77,7 @@ afterEach(() => {
   }
   resetOauthMapfileCacheForTests();
   rmSync(dir, { recursive: true, force: true });
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -148,6 +149,7 @@ describe('CILogon mapfile authorization', () => {
   });
 
   it('redirects a first-time refusal even when the email appears in the mapfile', async () => {
+    const audit = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const response = await signIn('unlisted@ncsa.example', allowedEppn);
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe(
@@ -155,16 +157,29 @@ describe('CILogon mapfile authorization', () => {
     );
     expect(database.user).toHaveLength(0);
     expect(database.session).toHaveLength(0);
+    expect(audit).toHaveBeenCalledWith(
+      '[security] CILogon authentication succeeded and mapfile authorization was denied',
+      {
+        subject,
+        eppn: 'unlisted@ncsa.example',
+        reason: 'mapfile_check_failed',
+      },
+    );
   });
 
   it('denies a returning login with a missing claim even if a stored ePPN is listed', async () => {
     expect((await signIn(allowedEppn)).headers.get('location')).toBe(appURL);
+    const audit = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const response = await signIn();
     expect(response.status).toBe(302);
     const redirect = new URL(response.headers.get('location')!);
     expect(redirect.pathname).toBe('/api/auth/error');
     expect(redirect.searchParams.get('error')).toBe('access_denied');
     expect(database.session).toHaveLength(1);
+    expect(audit).toHaveBeenCalledWith(
+      '[security] CILogon authentication succeeded and mapfile authorization was denied',
+      { subject, eppn: null, reason: 'missing_eppn' },
+    );
   });
 
   it('populates a returning user’s ePPN and rechecks the mapfile on later sign-ins', async () => {

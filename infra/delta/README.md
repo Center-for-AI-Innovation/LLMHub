@@ -436,6 +436,8 @@ With CILogon on, `OAUTH_MAPFILE_PATH` (default `/sw/grid-security/oauth-mapfile`
 requires the ePPN (`eppn` claim) from each CILogon sign-in to match the
 mapfile's first column. A missing ePPN denies sign-in. Set
 `OAUTH_MAPFILE_PATH=` in `local.env` to disable the check.
+The frontend logs a security warning when CILogon authentication succeeds
+and the mapfile check denies access.
 
 Run `launch-test` at least once **before** step 4. It signs up a local test
 user (stored in `$LLMHUB_DEPLOY_ROOT/test-user.env`), and turning CILogon on
