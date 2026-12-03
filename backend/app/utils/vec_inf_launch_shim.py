@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 
 from app.utils.llm_inference import LLMInferenceDirectClient
@@ -10,14 +11,34 @@ def main() -> int:
             json.dumps(
                 {
                     "success": False,
-                    "error": "Expected a single JSON payload argument",
+                    "error": "Expected a single payload-file-path argument",
                 }
             )
         )
         return 1
 
+    # The payload arrives as a file path, not inline: command-line arguments are
+    # visible to any user on the host via ps/`/proc/<pid>/cmdline`. It no longer
+    # carries the HF token, so this is defense in depth.
+    payload_path = sys.argv[1]
     try:
-        payload = json.loads(sys.argv[1])
+        with open(payload_path, "r") as f:
+            raw_payload = f.read()
+    except OSError as exc:
+        print(
+            json.dumps(
+                {"success": False, "error": f"Could not read payload file: {exc}"}
+            )
+        )
+        return 1
+    finally:
+        try:
+            os.remove(payload_path)
+        except OSError:
+            pass
+
+    try:
+        payload = json.loads(raw_payload)
     except json.JSONDecodeError as exc:
         print(json.dumps({"success": False, "error": f"Invalid JSON payload: {exc}"}))
         return 1
@@ -29,6 +50,7 @@ def main() -> int:
     model_name = payload.get("model_name")
     params = payload.get("params") or {}
     enable_cloudflare_tunnel = bool(payload.get("enable_cloudflare_tunnel", False))
+    deployment_api_key = payload.get("deployment_api_key")
 
     if not isinstance(model_name, str) or not model_name.strip():
         print(json.dumps({"success": False, "error": "model_name is required"}))
@@ -36,11 +58,19 @@ def main() -> int:
     if not isinstance(params, dict):
         print(json.dumps({"success": False, "error": "params must be a JSON object"}))
         return 1
+    if deployment_api_key is not None and not isinstance(deployment_api_key, str):
+        print(
+            json.dumps(
+                {"success": False, "error": "deployment_api_key must be a string"}
+            )
+        )
+        return 1
 
     client = LLMInferenceDirectClient()
     result = client.launch_model(
         model_name,
         enable_cloudflare_tunnel=enable_cloudflare_tunnel,
+        deployment_api_key=deployment_api_key,
         **params,
     )
     print(json.dumps(result))

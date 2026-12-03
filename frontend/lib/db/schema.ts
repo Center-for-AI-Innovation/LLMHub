@@ -237,13 +237,14 @@ export const availableModel = pgTable('AvailableModel', {
   name: varchar('name', { length: 255 }).notNull(),
   description: text('description'),
   status: varchar('status', { enum: ['warm', 'cold'] }).notNull().default('cold'),
-  type: varchar('type', { enum: ['Small', 'Medium', 'Large'] }).notNull(),
+  size: varchar('size', { enum: ['Small', 'Medium', 'Large'] }).notNull(),
   family: varchar('family', { length: 100 }).notNull(),
   variant: varchar('variant', { length: 100 }).notNull(),
   modelType: varchar('modelType', { length: 50 }),
   specs: json('specs').notNull(),
   vocabSize: integer('vocabSize'),
   huggingfaceId: varchar('huggingfaceId', { length: 255 }),
+  gated: varchar('gated', { length: 50 }),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 });
@@ -261,11 +262,14 @@ export const modelDeployment = pgTable('ModelDeployment',
     userId: uuid('userId').notNull().references(() => user.id),
     slurmJobId: varchar('slurmJobId', { length: 50 }).notNull(),
     status: varchar('status', {
-      enum: ['pending', 'launching', 'ready', 'running', 'failed', 'shutdown', 'completed'],
+      enum: ['downloading', 'pending', 'launching', 'ready', 'running', 'failed', 'shutdown', 'completed'],
     })
       .notNull()
       .default('pending'),
     endpointUrl: varchar('endpointUrl', { length: 255 }),
+    // vLLM's key for this deployment. Server-only: deployment queries leave it
+    // out (see deploymentColumns in queries.ts) and only the proxy reads it.
+    vllmApiKey: text('vllmApiKey'),
     proxyUrl: varchar('proxyUrl', { length: 255 }),
     errorMessage: text('errorMessage'),
     resourceAllocation: json('resourceAllocation'),

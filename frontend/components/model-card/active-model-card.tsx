@@ -12,10 +12,11 @@ import {
   Share2,
   Terminal,
 } from 'lucide-react';
-import { setPreferredChatModel } from '@/lib/chat-navigation';
 import { modelCardGradient } from '@/lib/models/utils';
+import { isChatModelType } from '@/lib/models/types';
 import { ModelCardIcon } from './model-card-icon';
 import { ModelSpecChips } from './model-metadata-chips';
+import { CountryOfConcernNotice } from './country-of-concern-notice';
 import type { DeploymentStatusInfo } from '@/lib/models/deployment-status';
 import type { 
   ModelInfo,
@@ -82,6 +83,7 @@ const ActiveModelCard = memo(({
   const isDeploymentOwner = Boolean(
     deployment?.id && currentUserId && deployment.userId === currentUserId,
   );
+  const isChatModel = isChatModelType(model.modelType);
   const displayModelName =
     ((model as unknown as { name?: string }).name ??
       model.modelName ??
@@ -133,7 +135,9 @@ const ActiveModelCard = memo(({
       )}
 
       <p className="text-muted-foreground line-clamp-2 mb-4">{model.description}</p>
-      
+
+      <CountryOfConcernNotice model={model} />
+
       <div className="mb-6 flex flex-wrap gap-2">
         <ModelSpecChips model={model} />
       </div>
@@ -146,40 +150,37 @@ const ActiveModelCard = memo(({
             <Button
               type="button"
               variant="outline"
-              className={halfWidthOutlineButtonClass}
+              className={
+                isChatModel
+                  ? halfWidthOutlineButtonClass
+                  : flexOutlineButtonClass
+              }
               disabled={!isDeploymentReady}
             >
               API
             </Button>
           }
         />
-        <Button
-          type="button"
-          className="w-1/2 group transition-colors hover:bg-primary/90 hover:shadow-sm"
-          disabled={!isDeploymentReady}
-          asChild={isDeploymentReady}
-        >
-          {isDeploymentReady ? (
-            <Link
-              href={`/chat?model=${model.id}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                const preferredModelId = deployment?.id
-                  ? `vllm-deployment:${deployment.id}`
-                  : 'always-on-model';
-                setPreferredChatModel(preferredModelId);
-              }}
-            >
-              Chat
-              <ArrowRight className="ml-2 size-4 transition-transform group-hover:translate-x-1" />
-            </Link>
-          ) : (
-            <>
-              Chat
-              <ArrowRight className="ml-2 size-4 transition-transform group-hover:translate-x-1" />
-            </>
-          )}
-        </Button>
+        {isChatModel && (
+          <Button
+            type="button"
+            className="w-1/2 group transition-colors hover:bg-primary/90 hover:shadow-sm"
+            disabled={!isDeploymentReady}
+            asChild={isDeploymentReady}
+          >
+            {isDeploymentReady && deployment ? (
+              <Link href={`/chat?deployment=${deployment.id}`}>
+                Chat
+                <ArrowRight className="ml-2 size-4 transition-transform group-hover:translate-x-1" />
+              </Link>
+            ) : (
+              <>
+                Chat
+                <ArrowRight className="ml-2 size-4 transition-transform group-hover:translate-x-1" />
+              </>
+            )}
+          </Button>
+        )}
       </div>
 
       <div className="mt-3 flex w-full gap-3">

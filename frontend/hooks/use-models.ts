@@ -1,6 +1,8 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import { type LaunchDefaults } from '@/app/api/launch-defaults/route';
 import { type SlurmAccounts } from '@/app/api/slurm-accounts/route';
+import type { ModelSize } from '@/lib/models/types';
 
 import { type ShareDeploymentResponse } from '@/lib/models/deployment-sharing';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -72,11 +74,13 @@ export interface ModelInfo {
   name?: string;
   description: string;
   status: 'warm' | 'cold';
-  type: 'Small' | 'Medium' | 'Large';
+  size: ModelSize;
   family: string;
   variant: string;
+  modelType?: string;
   specs: ModelSpecs;
   huggingfaceId?: string; // HuggingFace model ID (e.g., "Qwen/Qwen3-8B")
+  gated?: string | null; // HF gating status: null/undefined (public), "auto", "manual", or "unknown" (check failed)
 }
 
 // Matches ModelDeployment table in lib/db/schema.ts
@@ -87,6 +91,7 @@ export interface ModelDeployment {
   userId: string;
   slurmJobId: string;
   status:
+    | 'downloading'
     | 'pending'
     | 'launching'
     | 'ready'
@@ -106,6 +111,16 @@ export interface ChatModelOption {
   id: string;
   name: string;
   description: string;
+}
+
+export function deploymentMatchesModel(
+  deployment: ModelDeployment,
+  model: ModelInfo,
+) {
+  const modelId = model.id.toLowerCase();
+  return [deployment.modelId, deployment.modelName].some(
+    (value) => value?.toLowerCase() === modelId,
+  );
 }
 
 // Fetch all models
@@ -136,6 +151,18 @@ export function useModels(query?: string) {
     staleTime: 30000, // Cache data for 30 seconds
     gcTime: 300000, // Keep inactive cache for 5 minutes
   });
+}
+
+// Resolve a deployment's model type from the model catalog
+export function useDeploymentModelType() {
+  const { data: models = [] } = useModels();
+
+  return useCallback(
+    (deployment: ModelDeployment) =>
+      models.find((model) => deploymentMatchesModel(deployment, model))
+        ?.modelType,
+    [models],
+  );
 }
 
 // Fetch a specific model
@@ -338,6 +365,7 @@ export function useLaunchModel() {
       partition: string;
       resource_type: string;
       account?: string;
+      hfToken?: string;
     }): Promise<ModelDeployment> => {
       // Construct HuggingFace model ID if not provided
       // Most HF model paths follow pattern: Organization/ModelName
@@ -381,6 +409,9 @@ export function useLaunchModel() {
           partition: params.partition,
           resource_type: params.resource_type,
           ...(params.account ? { account: params.account } : {}),
+          // Never persisted client-side or by the backend -- forwarded once
+          // for this launch request only (see backend hf_auth.py).
+          ...(params.hfToken ? { hf_token: params.hfToken } : {}),
         }),
       });
 
@@ -392,7 +423,6 @@ export function useLaunchModel() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deployments'] });
-      queryClient.invalidateQueries({ queryKey: ['vllm-deployment'] });
       queryClient.invalidateQueries({ queryKey: ['chat-models'] });
     },
   });
@@ -414,7 +444,6 @@ export function useStopModel() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deployments'] });
-      queryClient.invalidateQueries({ queryKey: ['vllm-deployment'] });
       queryClient.invalidateQueries({ queryKey: ['chat-models'] });
     },
   });

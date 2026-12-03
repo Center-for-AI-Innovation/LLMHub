@@ -11,8 +11,13 @@ import {
   DEFAULT_CILOGON_DISCOVERY_URL,
   DEFAULT_CILOGON_SKIN,
   getBaseURL,
+  getOauthMapfilePath,
   isCilogonEnabled,
 } from '@/lib/auth/config';
+import {
+  assertDeltaAuthorized,
+  type AuthHookContext,
+} from '@/lib/auth/delta-authorization';
 import { db } from '@/lib/db';
 import { account, session, user, verification } from '@/lib/db/schema';
 import { claimPendingDeploymentInvitesForUser } from '@/lib/db/queries';
@@ -102,12 +107,14 @@ export const betterAuthInstance = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        before: async (newUser) => {
+        before: async (newUser, ctx) => {
+          const email = typeof newUser.email === 'string' ? newUser.email : '';
+          await assertDeltaAuthorized(email, ctx as AuthHookContext, 'user');
+
           if (newUser.name) {
             return;
           }
 
-          const email = typeof newUser.email === 'string' ? newUser.email : '';
           return {
             data: {
               ...newUser,
@@ -143,6 +150,23 @@ export const betterAuthInstance = betterAuth({
               error,
             );
           }
+        },
+      },
+    },
+    session: {
+      create: {
+        // Re-check on every login so mapfile removals take effect for
+        // returning users, not only first-time sign-up.
+        before: async (newSession, ctx) => {
+          const hookCtx = ctx as AuthHookContext;
+          if (!getOauthMapfilePath() || !hookCtx) {
+            return;
+          }
+
+          const dbUser = await hookCtx.context.internalAdapter.findUserById(
+            newSession.userId,
+          );
+          await assertDeltaAuthorized(dbUser?.email, hookCtx, 'session');
         },
       },
     },

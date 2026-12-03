@@ -3,7 +3,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Braces, Check, Copy, TerminalSquare } from 'lucide-react';
 
-import type { ModelDeployment } from '@/hooks/use-models';
+import { useDeploymentModelType, type ModelDeployment } from '@/hooks/use-models';
+import {
+  ENDPOINTS,
+  getEndpointKind,
+  type SnippetLanguage,
+} from '@/lib/public-api-snippets';
 import { useGenerateApiKey } from '@/hooks/use-api-key';
 import { useToast } from '@/components/ui/use-toast';
 import { Button } from '@/components/ui/button';
@@ -50,8 +55,6 @@ type PublicApiDialogProps = {
   defaultApiKey?: string;
   trigger?: ReactNode;
 };
-
-type SnippetLanguage = 'curl' | 'python' | 'javascript';
 
 const ACTIVE_DEPLOYMENT_STATUSES = new Set(['ready', 'running']);
 const DEFAULT_HOST = 'https://your-llmhub-host.example.com';
@@ -117,9 +120,12 @@ function getPublicApiBaseUrl(origin: string, deployment: ModelDeployment) {
   return `${origin}/api/public/v1/deployment/${deployment.id}`;
 }
 
-function getDeploymentDisplayLabel(deployment: ModelDeployment) {
+function getDeploymentDisplayLabel(
+  deployment: ModelDeployment,
+  labelSuffix: string | null,
+) {
   const status = deployment.status.toUpperCase();
-  return `${deployment.modelName} (${status})`;
+  return `${deployment.modelName} (${status}${labelSuffix ? ` · ${labelSuffix}` : ''})`;
 }
 
 export function PublicApiDialog({
@@ -142,6 +148,12 @@ export function PublicApiDialog({
 
   const { toast } = useToast();
   const generateApiKey = useGenerateApiKey();
+  const getModelType = useDeploymentModelType();
+
+  function getEndpoint(deployment: ModelDeployment) {
+    const kind = getEndpointKind(getModelType(deployment));
+    return kind ? ENDPOINTS[kind] : null;
+  }
 
   const activeDeployments = useMemo(
     () => deployments.filter((deployment) => isActiveDeployment(deployment)),
@@ -183,6 +195,9 @@ export function PublicApiDialog({
   const selectedModelName = selectedDeployment?.modelName || DEFAULT_MODEL_NAME;
   const authorizationHeader = `Bearer ${apiKeyValue || DEFAULT_API_KEY}`;
   const userPromptValue = userPrompt.length > 0 ? userPrompt : DEFAULT_USER_PROMPT;
+  const endpoint = selectedDeployment
+    ? getEndpoint(selectedDeployment)
+    : ENDPOINTS.chatCompletions;
 
   const requestMessages = useMemo(() => {
     const messages: Array<{ role: 'system' | 'user'; content: string }> = [];
@@ -203,92 +218,27 @@ export function PublicApiDialog({
   }, [systemPrompt, userPromptValue]);
 
   const snippets = useMemo(
-    () => ({
-      curl: `curl -X POST "${baseUrl}/chat/completions" \\
-  -H "Authorization: ${authorizationHeader}" \\
-  -H "Content-Type: application/json" \\
-  -d @- <<'JSON'
-${JSON.stringify(
-  {
-    model: selectedModelName,
-    messages: requestMessages,
-    stream: streamResponse,
-  },
-  null,
-  2,
-)}
-JSON`,
-      python: `from openai import OpenAI
-
-client = OpenAI(
-    base_url="${baseUrl}",
-    api_key="${apiKeyValue || DEFAULT_API_KEY}",
-)
-
-messages = ${JSON.stringify(requestMessages, null, 4)}
-
-if ${streamResponse ? 'True' : 'False'}:
-    stream = client.chat.completions.create(
-        model="${selectedModelName}",
-        messages=messages,
-        stream=True,
-    )
-
-    for chunk in stream:
-        delta = chunk.choices[0].delta.content if chunk.choices else None
-        if delta:
-            print(delta, end="")
-    print()
-else:
-    response = client.chat.completions.create(
-        model="${selectedModelName}",
-        messages=messages,
-        stream=False,
-    )
-
-    print(response.choices[0].message.content)`,
-      javascript: `import OpenAI from "openai";
-
-const client = new OpenAI({
-  baseURL: "${baseUrl}",
-  apiKey: "${apiKeyValue || DEFAULT_API_KEY}",
-});
-
-const messages = ${JSON.stringify(requestMessages, null, 2)};
-
-if (${streamResponse ? 'true' : 'false'}) {
-  const stream = await client.chat.completions.create({
-    model: "${selectedModelName}",
-    messages,
-    stream: true,
-  });
-
-  for await (const chunk of stream) {
-    const delta = chunk.choices?.[0]?.delta?.content;
-    if (delta) process.stdout.write(delta);
-  }
-  process.stdout.write("\\n");
-} else {
-  const response = await client.chat.completions.create({
-    model: "${selectedModelName}",
-    messages,
-    stream: false,
-  });
-
-  console.log(response.choices[0]?.message?.content);
-}`,
-    }),
+    () =>
+      endpoint?.build({
+        baseUrl,
+        authorizationHeader,
+        apiKey: apiKeyValue,
+        modelName: selectedModelName,
+        prompt: userPromptValue,
+        messages: requestMessages,
+        stream: streamResponse,
+      }),
     [
+      endpoint,
       authorizationHeader,
       apiKeyValue,
       baseUrl,
       requestMessages,
       selectedModelName,
       streamResponse,
+      userPromptValue,
     ],
   );
-
-  const currentSnippet = snippets[selectedLanguage];
 
   async function copyToClipboard(value: string, label: string) {
     try {
@@ -380,7 +330,10 @@ if (${streamResponse ? 'true' : 'false'}) {
                     <SelectContent>
                       {activeDeployments.map((deployment) => (
                         <SelectItem key={deployment.id} value={deployment.id}>
-                          {getDeploymentDisplayLabel(deployment)}
+                          {getDeploymentDisplayLabel(
+                            deployment,
+                            getEndpoint(deployment)?.labelSuffix ?? null,
+                          )}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -454,153 +407,177 @@ if (${streamResponse ? 'true' : 'false'}) {
                 </div>
               </div>
 
-              {/* ── Base URL ── */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">
-                  Base URL
-                </label>
-                <div className="relative">
-                  <Input
-                    readOnly
-                    value={baseUrl}
-                    className="h-9 cursor-default bg-muted/40 pr-9 font-mono text-xs"
-                  />
-                  <div className="absolute inset-y-0 right-1 flex items-center">
-                    <CopyButton
+              {endpoint && snippets ? (
+                <>
+                {/* ── Base URL ── */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Base URL
+                  </label>
+                  <div className="relative">
+                    <Input
+                      readOnly
                       value={baseUrl}
-                      label="Base URL"
-                      onCopy={copyToClipboard}
-                      size="sm"
+                      className="h-9 cursor-default bg-muted/40 pr-9 font-mono text-xs"
                     />
-                  </div>
-                </div>
-              </div>
-
-              {/* ── Section divider ── */}
-              <div className="relative">
-                <div className="absolute inset-0 flex items-center">
-                  <span className="w-full border-t" />
-                </div>
-                <div className="relative flex justify-start">
-                  <span className="bg-background pr-3 text-xs font-medium text-muted-foreground">
-                    Request
-                  </span>
-                </div>
-              </div>
-
-              {/* ── Prompts ── */}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">
-                    System prompt
-                  </label>
-                  <Textarea
-                    value={systemPrompt}
-                    onChange={(event) => setSystemPrompt(event.target.value)}
-                    className="min-h-[80px] resize-y font-mono text-xs leading-relaxed"
-                    placeholder={DEFAULT_SYSTEM_PROMPT}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">
-                    User prompt
-                  </label>
-                  <Textarea
-                    value={userPrompt}
-                    onChange={(event) => setUserPrompt(event.target.value)}
-                    className="min-h-[80px] resize-y font-mono text-xs leading-relaxed"
-                    placeholder={DEFAULT_USER_PROMPT}
-                  />
-                </div>
-              </div>
-
-              {/* ── Stream toggle ── */}
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={streamResponse}
-                  aria-label="Toggle stream mode"
-                  onClick={() => setStreamResponse((prev) => !prev)}
-                  className={cn(
-                    'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-                    streamResponse ? 'bg-primary' : 'bg-muted',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'pointer-events-none block size-3.5 rounded-full bg-background shadow-sm ring-0 transition-transform',
-                      streamResponse ? 'translate-x-4' : 'translate-x-0.5',
-                    )}
-                  />
-                </button>
-                <span className="text-xs font-medium text-muted-foreground">
-                  Stream Response
-                </span>
-              </div>
-
-              {/* ── Code snippets ── */}
-              <Tabs
-                value={selectedLanguage}
-                onValueChange={(value) =>
-                  setSelectedLanguage(value as SnippetLanguage)
-                }
-                className="min-w-0 w-full"
-              >
-                <div className="min-w-0 overflow-hidden rounded-lg border border-border/60">
-                  {/* Toolbar */}
-                  <div className="flex items-center justify-between border-b bg-muted/30 p-1">
-                    <TabsList className="h-auto gap-0.5 bg-transparent p-0">
-                      <TabsTrigger
-                        value="curl"
-                        className="h-7 rounded-md px-3 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm"
-                      >
-                        curl
-                      </TabsTrigger>
-                      <TabsTrigger
-                        value="python"
-                        className="h-7 rounded-md px-3 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm"
-                      >
-                        Python
-                      </TabsTrigger>
-                      <TabsTrigger
-                        value="javascript"
-                        className="h-7 rounded-md px-3 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm"
-                      >
-                        JavaScript
-                      </TabsTrigger>
-                    </TabsList>
-                    <CopyButton
-                      value={currentSnippet}
-                      label={`${selectedLanguage} snippet`}
-                      onCopy={copyToClipboard}
-                      size="sm"
-                      className="mr-1"
-                    />
-                  </div>
-
-                  {/* Code */}
-                  <div className="min-w-0 overflow-hidden bg-muted/40">
-                    <div className="h-[280px] overflow-auto">
-                      <TabsContent value="curl" className="mt-0">
-                        <pre className="max-w-full p-4 text-[13px] leading-relaxed text-foreground">
-                          <code>{snippets.curl}</code>
-                        </pre>
-                      </TabsContent>
-                      <TabsContent value="python" className="mt-0">
-                        <pre className="max-w-full p-4 text-[13px] leading-relaxed text-foreground">
-                          <code>{snippets.python}</code>
-                        </pre>
-                      </TabsContent>
-                      <TabsContent value="javascript" className="mt-0">
-                        <pre className="max-w-full p-4 text-[13px] leading-relaxed text-foreground">
-                          <code>{snippets.javascript}</code>
-                        </pre>
-                      </TabsContent>
+                    <div className="absolute inset-y-0 right-1 flex items-center">
+                      <CopyButton
+                        value={baseUrl}
+                        label="Base URL"
+                        onCopy={copyToClipboard}
+                        size="sm"
+                      />
                     </div>
                   </div>
                 </div>
-              </Tabs>
+
+                {/* ── Section divider ── */}
+                <div className="relative">
+                  <div className="absolute inset-0 flex items-center">
+                    <span className="w-full border-t" />
+                  </div>
+                  <div className="relative flex justify-start">
+                    <span className="bg-background pr-3 text-xs font-medium text-muted-foreground">
+                      Request
+                    </span>
+                  </div>
+                </div>
+
+                {/* ── Prompts ── */}
+                {endpoint.requestEditor === 'input' ? (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Input
+                    </label>
+                    <Textarea
+                      value={userPrompt}
+                      onChange={(event) => setUserPrompt(event.target.value)}
+                      className="min-h-[80px] resize-y font-mono text-xs leading-relaxed"
+                      placeholder={DEFAULT_USER_PROMPT}
+                    />
+                  </div>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-muted-foreground">
+                        System prompt
+                      </label>
+                      <Textarea
+                        value={systemPrompt}
+                        onChange={(event) => setSystemPrompt(event.target.value)}
+                        className="min-h-[80px] resize-y font-mono text-xs leading-relaxed"
+                        placeholder={DEFAULT_SYSTEM_PROMPT}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-muted-foreground">
+                        User prompt
+                      </label>
+                      <Textarea
+                        value={userPrompt}
+                        onChange={(event) => setUserPrompt(event.target.value)}
+                        className="min-h-[80px] resize-y font-mono text-xs leading-relaxed"
+                        placeholder={DEFAULT_USER_PROMPT}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* ── Stream toggle ── */}
+                {endpoint.supportsStreaming && (
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={streamResponse}
+                    aria-label="Toggle stream mode"
+                    onClick={() => setStreamResponse((prev) => !prev)}
+                    className={cn(
+                      'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+                      streamResponse ? 'bg-primary' : 'bg-muted',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'pointer-events-none block size-3.5 rounded-full bg-background shadow-sm ring-0 transition-transform',
+                        streamResponse ? 'translate-x-4' : 'translate-x-0.5',
+                      )}
+                    />
+                  </button>
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Stream Response
+                  </span>
+                </div>
+                )}
+
+                {/* ── Code snippets ── */}
+                <Tabs
+                  value={selectedLanguage}
+                  onValueChange={(value) =>
+                    setSelectedLanguage(value as SnippetLanguage)
+                  }
+                  className="min-w-0 w-full"
+                >
+                  <div className="min-w-0 overflow-hidden rounded-lg border border-border/60">
+                    {/* Toolbar */}
+                    <div className="flex items-center justify-between border-b bg-muted/30 p-1">
+                      <TabsList className="h-auto gap-0.5 bg-transparent p-0">
+                        <TabsTrigger
+                          value="curl"
+                          className="h-7 rounded-md px-3 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                        >
+                          curl
+                        </TabsTrigger>
+                        <TabsTrigger
+                          value="python"
+                          className="h-7 rounded-md px-3 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                        >
+                          Python
+                        </TabsTrigger>
+                        <TabsTrigger
+                          value="javascript"
+                          className="h-7 rounded-md px-3 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                        >
+                          JavaScript
+                        </TabsTrigger>
+                      </TabsList>
+                      <CopyButton
+                        value={snippets[selectedLanguage]}
+                        label={`${selectedLanguage} snippet`}
+                        onCopy={copyToClipboard}
+                        size="sm"
+                        className="mr-1"
+                      />
+                    </div>
+
+                    {/* Code */}
+                    <div className="min-w-0 overflow-hidden bg-muted/40">
+                      <div className="h-[280px] overflow-auto">
+                        <TabsContent value="curl" className="mt-0">
+                          <pre className="max-w-full p-4 text-[13px] leading-relaxed text-foreground">
+                            <code>{snippets.curl}</code>
+                          </pre>
+                        </TabsContent>
+                        <TabsContent value="python" className="mt-0">
+                          <pre className="max-w-full p-4 text-[13px] leading-relaxed text-foreground">
+                            <code>{snippets.python}</code>
+                          </pre>
+                        </TabsContent>
+                        <TabsContent value="javascript" className="mt-0">
+                          <pre className="max-w-full p-4 text-[13px] leading-relaxed text-foreground">
+                            <code>{snippets.javascript}</code>
+                          </pre>
+                        </TabsContent>
+                      </div>
+                    </div>
+                  </div>
+                </Tabs>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  API examples aren&apos;t available for this model type yet.
+                </p>
+              )}
             </div>
           )}
         </DialogContent>

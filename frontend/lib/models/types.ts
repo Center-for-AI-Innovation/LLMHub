@@ -25,14 +25,17 @@ export interface BackendModelResponse {
   output?: string;
 }
 
+export type ModelSize = 'Small' | 'Medium' | 'Large';
+
 export interface ModelInfo {
   id: string;
   name: string;
   description: string;
   status: 'warm' | 'cold' ;
-  type: 'Small' | 'Medium' | 'Large';
+  size: ModelSize;
   family: string;
   variant: string;
+  modelType?: string;
   specs: {
     gpus: number;
     nodes: number;
@@ -41,7 +44,21 @@ export interface ModelInfo {
   };
 }
 
-export type ModelSize = 'Small' | 'Medium' | 'Large';
+export const EMBEDDING_MODEL_TYPE = 'Text_Embedding';
+
+export function isEmbeddingModelType(
+  modelType: string | null | undefined,
+): boolean {
+  return modelType?.toLowerCase() === EMBEDDING_MODEL_TYPE.toLowerCase();
+}
+
+// Model types served by vLLM's chat completions endpoint. The backend defaults a
+// missing model_type to "LLM", so a missing type counts as chat-capable.
+const CHAT_MODEL_TYPES = ['llm', 'vlm'];
+
+export function isChatModelType(modelType: string | null | undefined): boolean {
+  return !modelType || CHAT_MODEL_TYPES.includes(modelType.toLowerCase());
+}
 
 // Helper function to determine model size based on GPU count
 export function getModelSize(gpuCount: number): ModelSize {

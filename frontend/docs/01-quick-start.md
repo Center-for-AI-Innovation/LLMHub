@@ -48,3 +48,12 @@ vllm serve Qwen/Qwen2.5-1.5B-Instruct --max-model-len=2048
 ```
 
 If you want to use local mock deployments, set `NEXT_PUBLIC_USE_LOCAL_TEST_DEPLOYMENTS=true`. The app then uses `ALWAYS_ON_VLLM_BASE_URL`/`ALWAYS_ON_VLLM_MODEL` for local endpoint/model defaults.
+
+### Public Embeddings API
+
+Deployments of embedding models (`modelType: Text_Embedding`, such as
+`bge-base-en-v1.5`) expose an OpenAI-compatible embeddings endpoint,
+`POST /api/public/v1/deployment/{deploymentId}/embeddings`, authenticated with
+an LLMHub API key. The request and response format and curl, Python and
+JavaScript examples are in the documentation site's
+[Embeddings](../../docs/api/embeddings.md) page.

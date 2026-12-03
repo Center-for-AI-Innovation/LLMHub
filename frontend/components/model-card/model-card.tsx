@@ -8,6 +8,7 @@ import * as React from 'react';
 import { modelCardGradient } from '@/lib/models/utils';
 import { ModelCardIcon } from './model-card-icon';
 import { ModelSpecChips } from './model-metadata-chips';
+import { CountryOfConcernNotice } from './country-of-concern-notice';
 
 const actionButtonClass = 'w-full group';
 
@@ -20,7 +21,11 @@ const ModelCard = memo(({ modelId }: { modelId: string }) => {
 
   const isModelLaunching = launchingModelId === modelId;
 
-  const handleLaunch = async (time: string, account?: string) => {
+  const handleLaunch = async (
+    time: string,
+    account?: string,
+    hfToken?: string,
+  ) => {
     if (!model) return;
 
     try {
@@ -30,6 +35,7 @@ const ModelCard = memo(({ modelId }: { modelId: string }) => {
         model.family,
         time,
         account,
+        hfToken,
       );
       setIsDialogOpen(false);
     } catch (error) {
@@ -72,6 +78,8 @@ const ModelCard = memo(({ modelId }: { modelId: string }) => {
         {model.description}
       </p>
 
+      <CountryOfConcernNotice model={model} />
+
       <div className="mb-6 flex flex-wrap gap-2">
         <ModelSpecChips model={model} />
       </div>
@@ -102,6 +110,7 @@ const ModelCard = memo(({ modelId }: { modelId: string }) => {
         modelName={displayModelName}
         isLaunching={isModelLaunching}
         onLaunch={handleLaunch}
+        gated={model.gated}
       />
     </div>
   );
