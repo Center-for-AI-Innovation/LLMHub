@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Public Responses API endpoint: `POST /api/public/v1/deployment/{deploymentId}/responses` forwards OpenAI Responses API requests to the deployment's `/v1/responses` and passes the reply through, streamed or not, using the same API-key checks as chat completions and embeddings. It's stateless: vLLM's response store isn't enabled, so `store` is ignored and `previous_response_id`, background mode and retrieving or cancelling a response aren't available; continue a conversation by sending it again. API only, not the chat page. ([#127](https://github.com/Center-for-AI-Innovation/LLMHub/issues/127))
 - Documentation site: a Responses API page (`docs/api/responses.md`) covering requests, streaming, multi-turn conversations by resending, and the features that need stored responses and aren't supported.
 - `isChatModelType` in `frontend/lib/models/types.ts`: `LLM`, `VLM` or a missing type (the backend's default is `LLM`) can chat. Frontend unit tests cover the chat model list, the Active Models card's Chat button (`frontend/tests/unit/active-model-card.test.tsx`) and `getEndpointKind` for reward models. ([#164](https://github.com/Center-for-AI-Innovation/LLMHub/issues/164))
+- Helm chart for running LLMHub on a local Kubernetes cluster (`infra/helm/llmhub`, tested with kind): PostgreSQL, a Drizzle migration Job, backend, frontend, optional always-on vLLM and ingress, with `values-local.yaml` as a starting point. Local use only; a production chart will follow separately. ([#117](https://github.com/Center-for-AI-Innovation/LLMHub/issues/117))
 
 ### Changed
 
@@ -60,6 +61,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A missing `COMPILE_CACHE_DIR` no longer stops the model cache from being cleaned, and cache permissions are re-tightened after each delete.
 - The `/chat` model picker only offers the always-on model when both `ALWAYS_ON_VLLM_MODEL` and `ALWAYS_ON_VLLM_BASE_URL` are set. With only the model name set, it was listed but every message to it failed, because `/api/public/chat` needs both. ([#64](https://github.com/Center-for-AI-Innovation/LLMHub/issues/64))
 - A blank or whitespace-only `?deployment=` on `/chat` is treated as no deployment, instead of selecting a model with an empty deployment ID that showed a misleading "Model deployment is still initializing" error on send. ([#69](https://github.com/Center-for-AI-Innovation/LLMHub/issues/69))
+- The backend skips notification email when `SMTP_HOST` is empty, instead of trying to connect to nothing, and its status sync ignores the frontend's local test deployments (`resourceAllocation.mode == "local"`), which have no Slurm job. ([#117](https://github.com/Center-for-AI-Innovation/LLMHub/issues/117))
+- `sqlalchemy` is pinned below 2.1, which defaults `postgresql://` to psycopg 3 while the backend ships psycopg2, and the local backend image uses Python 3.11 to match `requires-python`. ([#117](https://github.com/Center-for-AI-Innovation/LLMHub/issues/117))
 
 ## [1.1.1] - 2026-10-23
 
