@@ -2,6 +2,7 @@ import 'server-only';
 
 import { betterAuth, APIError } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { getOAuthState } from 'better-auth/api';
 import { genericOAuth } from 'better-auth/plugins/generic-oauth';
 import { nextCookies, toNextJsHandler } from 'better-auth/next-js';
 import { headers } from 'next/headers';
@@ -11,12 +12,11 @@ import {
   DEFAULT_CILOGON_DISCOVERY_URL,
   DEFAULT_CILOGON_SKIN,
   getBaseURL,
-  getOauthMapfilePath,
   isCilogonEnabled,
 } from '@/lib/auth/config';
 import {
   assertDeltaAuthorized,
-  type AuthHookContext,
+  type CilogonIdentity,
 } from '@/lib/auth/delta-authorization';
 import { db } from '@/lib/db';
 import { account, session, user, verification } from '@/lib/db/schema';
@@ -31,6 +31,15 @@ export const authConfig = {
   isCilogonEnabled: isCilogonEnabled(),
 };
 
+// Associate each verified profile with its OAuth callback so overlapping logins
+// and older user records cannot supply the ePPN for the current sign-in.
+const cilogonIdentities = new WeakMap<object, CilogonIdentity>();
+
+async function currentCilogonIdentity() {
+  const state = await getOAuthState();
+  return state ? cilogonIdentities.get(state) : undefined;
+}
+
 const authPlugins = authConfig.isCilogonEnabled
   ? [
       genericOAuth({
@@ -41,16 +50,27 @@ const authPlugins = authConfig.isCilogonEnabled
             clientSecret: process.env.CILOGON_CLIENT_SECRET || '',
             discoveryUrl:
               process.env.CILOGON_DISCOVERY_URL || DEFAULT_CILOGON_DISCOVERY_URL,
-              redirectURI: `${getBaseURL()}/api/auth/oauth2/callback/cilogon`,
-            scopes: ['openid', 'email', 'profile'],
+            redirectURI: `${getBaseURL()}/api/auth/oauth2/callback/cilogon`,
+            scopes: ['openid', 'email', 'profile', 'org.cilogon.userinfo'],
             authorizationUrlParams: {
               skin: process.env.CILOGON_SKIN || DEFAULT_CILOGON_SKIN,
             },
-            mapProfileToUser(profile) {
+            async mapProfileToUser(profile) {
               const email = String(profile.email ?? '');
+              const eppn =
+                typeof profile.eppn === 'string'
+                  ? profile.eppn.trim() || null
+                  : null;
+              const state = await getOAuthState();
+              if (state) {
+                cilogonIdentities.set(state, {
+                  eppn,
+                });
+              }
 
               return {
                 email,
+                eppn,
                 name: String(
                   (profile.name ?? profile.given_name ?? email) || 'CILogon User',
                 ),
@@ -87,6 +107,12 @@ export const betterAuthInstance = betterAuth({
   },
   user: {
     additionalFields: {
+      eppn: {
+        type: 'string',
+        required: false,
+        input: false,
+        returned: false,
+      },
       apiKeyHash: {
         type: 'string',
         required: false,
@@ -109,7 +135,7 @@ export const betterAuthInstance = betterAuth({
       create: {
         before: async (newUser, ctx) => {
           const email = typeof newUser.email === 'string' ? newUser.email : '';
-          await assertDeltaAuthorized(email, ctx as AuthHookContext, 'user');
+          assertDeltaAuthorized(await currentCilogonIdentity(), ctx, 'user');
 
           if (newUser.name) {
             return;
@@ -155,18 +181,21 @@ export const betterAuthInstance = betterAuth({
     },
     session: {
       create: {
-        // Re-check on every login so mapfile removals take effect for
-        // returning users, not only first-time sign-up.
         before: async (newSession, ctx) => {
-          const hookCtx = ctx as AuthHookContext;
-          if (!getOauthMapfilePath() || !hookCtx) {
-            return;
-          }
+          if (!ctx) return;
 
-          const dbUser = await hookCtx.context.internalAdapter.findUserById(
-            newSession.userId,
-          );
-          await assertDeltaAuthorized(dbUser?.email, hookCtx, 'session');
+          const identity = await currentCilogonIdentity();
+          assertDeltaAuthorized(identity, ctx, 'session');
+          if (identity) {
+            const adapter = ctx.context.internalAdapter;
+            const dbUser = await adapter.findUserById(newSession.userId);
+            const storedEppn = dbUser && 'eppn' in dbUser ? dbUser.eppn : null;
+            if (dbUser && (storedEppn ?? null) !== identity.eppn) {
+              await adapter.updateUser(newSession.userId, {
+                eppn: identity.eppn,
+              });
+            }
+          }
         },
       },
     },
