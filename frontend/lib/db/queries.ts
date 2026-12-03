@@ -55,6 +55,19 @@ export async function getUserById(id: string): Promise<User | null> {
   }
 }
 
+export async function getUserEppn(id: string): Promise<string | null> {
+  try {
+    const [selectedUser] = await db
+      .select({ eppn: user.eppn })
+      .from(user)
+      .where(eq(user.id, id));
+    return selectedUser?.eppn ?? null;
+  } catch (error) {
+    console.error('Failed to get user ePPN from database');
+    throw error;
+  }
+}
+
 // Update the user's API key in the database
 export async function updateUserApiKey({
   userId,

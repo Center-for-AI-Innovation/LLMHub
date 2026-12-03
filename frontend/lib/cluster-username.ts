@@ -1,3 +1,5 @@
+import { clusterUsernameForEppn } from '@/lib/auth/oauth-mapfile';
+
 const CLUSTER_USERNAME_RE = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
 
 /**
@@ -24,4 +26,26 @@ export function clusterUsernameFromEmail(
   }
 
   return clusterUsername;
+}
+
+/**
+ * Resolve the cluster login for a signed-in user.
+ *
+ * With an oauth-mapfile configured (Delta/DeltaAI), the login is the mapfile's
+ * second column for the user's stored ePPN, and null when the ePPN is missing
+ * or unlisted: ACCESS ePPNs often differ from the NCSA login, so the email is
+ * never a safe substitute there. Without a mapfile, fall back to the email.
+ */
+export function resolveClusterUsername(
+  user: { email?: string | null; eppn?: string | null },
+  mapfilePath: string | null,
+): string | null {
+  if (!mapfilePath) {
+    return clusterUsernameFromEmail(user.email);
+  }
+
+  const clusterUsername = clusterUsernameForEppn(user.eppn, mapfilePath);
+  return clusterUsername && CLUSTER_USERNAME_RE.test(clusterUsername)
+    ? clusterUsername
+    : null;
 }

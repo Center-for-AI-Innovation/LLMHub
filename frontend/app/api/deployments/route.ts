@@ -1,6 +1,7 @@
 import { auth } from '@/app/(auth)/auth';
-import { clusterUsernameFromEmail } from '@/lib/cluster-username';
-import { addUserToDeployment } from '@/lib/db/queries';
+import { getOauthMapfilePath } from '@/lib/auth/config';
+import { resolveClusterUsername } from '@/lib/cluster-username';
+import { addUserToDeployment, getUserEppn } from '@/lib/db/queries';
 import { type NextRequest, NextResponse } from 'next/server';
 
 const BACKEND_API_URL = process.env.BACKEND_API_URL || 'http://localhost:8000';
@@ -107,7 +108,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const clusterUsername = clusterUsernameFromEmail(userEmail);
+    const mapfilePath = getOauthMapfilePath();
+    const clusterUsername = resolveClusterUsername(
+      {
+        email: userEmail,
+        eppn: mapfilePath ? await getUserEppn(userId) : null,
+      },
+      mapfilePath,
+    );
+    if (mapfilePath && !clusterUsername) {
+      return NextResponse.json(
+        { error: 'Your identity is not mapped to a cluster account.' },
+        { status: 403 },
+      );
+    }
     const account =
       typeof body.account === 'string' && body.account.trim()
         ? body.account.trim()

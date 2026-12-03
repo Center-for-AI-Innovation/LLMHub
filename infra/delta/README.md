@@ -423,7 +423,8 @@ Local accounts are the default. CILogon needs four things, in this order:
    `llmhub-dev.delta.ncsa.illinois.edu` and expired 2026-09-30. A production
    name needs its own.
 2. A CILogon OIDC client registered for the redirect URI
-   `<public origin>/api/auth/oauth2/callback/cilogon`.
+   `<public origin>/api/auth/oauth2/callback/cilogon` and the
+   `org.cilogon.userinfo` scope.
 3. `LLMHUB_PUBLIC_URL=https://<public name>` in `local.env` — one origin only;
    CILogon will not redirect to `localhost`, so the tunnel and CILogon are
    mutually exclusive.
@@ -433,19 +434,20 @@ Local accounts are the default. CILogon needs four things, in this order:
    build. After that, `render` is enough for a change to secrets only.
 
 With CILogon on, `OAUTH_MAPFILE_PATH` (default `/sw/grid-security/oauth-mapfile`)
-gates sign-in: the login email must appear in the mapfile's first column.
-Plus-address test accounts (`netid+svcllmhubnetid@…`) are rewritten like model
-launch before the lookup. Set `OAUTH_MAPFILE_PATH=` in `local.env` to disable.
+requires the ePPN (`eppn` claim) from each CILogon sign-in to match the
+mapfile's first column. A missing ePPN denies sign-in. The matching row's
+second column is the cluster username used for model launches and Slurm
+account lookups; it can differ from the ePPN's local part (ACCESS ePPNs often
+do), so launches are refused when the ePPN is not listed. Set
+`OAUTH_MAPFILE_PATH=` in `local.env` to disable the check; the cluster
+username then comes from the email.
+The frontend logs a security warning when CILogon authentication succeeds
+and the mapfile check denies access.
 
 Run `launch-test` at least once **before** step 4. It signs up a local test
 user (stored in `$LLMHUB_DEPLOY_ROOT/test-user.env`), and turning CILogon on
 turns local sign-up off. Once the user exists, later runs find it in the
 database.
-
-With CILogon on, `OAUTH_MAPFILE_PATH` (default `/sw/grid-security/oauth-mapfile`)
-gates sign-in: the login email must appear in the mapfile's first column.
-Plus-address test accounts (`netid+svcllmhubnetid@…`) are rewritten like model
-launch before the lookup. Set `OAUTH_MAPFILE_PATH=` in `local.env` to disable.
 
 ## Inference jobs and the vLLM image
 
