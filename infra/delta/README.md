@@ -434,8 +434,12 @@ Local accounts are the default. CILogon needs four things, in this order:
 
 With CILogon on, `OAUTH_MAPFILE_PATH` (default `/sw/grid-security/oauth-mapfile`)
 requires the ePPN (`eppn` claim) from each CILogon sign-in to match the
-mapfile's first column. A missing ePPN denies sign-in. Set
-`OAUTH_MAPFILE_PATH=` in `local.env` to disable the check.
+mapfile's first column. A missing ePPN denies sign-in. The matching row's
+second column is the cluster username used for model launches and Slurm
+account lookups; it can differ from the ePPN's local part (ACCESS ePPNs often
+do), so launches are refused when the ePPN is not listed. Set
+`OAUTH_MAPFILE_PATH=` in `local.env` to disable the check; the cluster
+username then comes from the email.
 The frontend logs a security warning when CILogon authentication succeeds
 and the mapfile check denies access.
 
