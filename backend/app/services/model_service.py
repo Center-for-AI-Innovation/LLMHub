@@ -89,6 +89,12 @@ SLURM_FAILED_JOB_STATES = {
     "OUT_OF_MEMORY",
     "REVOKED",
 }
+# Slurm states of a job that has ended: it holds no nodes and won't again.
+SLURM_ENDED_JOB_STATES = SLURM_FAILED_JOB_STATES | {"COMPLETED"}
+# How long a DELETE waits for sacct before cancelling without its answer.
+SACCT_SHUTDOWN_TIMEOUT = 30
+# scancel's words for a job that is already gone.
+SCANCEL_JOB_GONE = ("invalid job id specified", "already completing or completed")
 
 
 def _parse_slurm_time_to_timedelta(time_value: Any) -> Optional[timedelta]:
@@ -229,6 +235,16 @@ class ModelService:
         db.refresh(db_deployment)
         return db_deployment
 
+    def _model_availability_error(self, model_id: str) -> Optional[str]:
+        # Catalog rows referenced by deployment history survive YAML removal.
+        # vec-inf can still launch them from an HF repo or cached weights.
+        result = self.llm_client.list_available_models()
+        if not result.get("success", False):
+            return "Unable to verify the current model list. Try again later."
+        if model_id not in result.get("models", []):
+            return f"Model {model_id!r} is no longer available for deployment."
+        return None
+
     def launch_model(
         self, db: Session, deployment: ModelDeploymentCreate
     ) -> ModelDeployment:
@@ -236,7 +252,8 @@ class ModelService:
 
         When the weights still have to be downloaded, the deployment is recorded
         as ``downloading`` and ``advance_downloading_deployments`` submits its job
-        once they are in.
+        once they are in. Raises ``LaunchRefused`` for a requested shape the
+        cluster can't run, before anything is recorded or submitted.
         """
         # Extract parameters for the launch command (never persist hf_token on the deployment row).
         # Fields that pick the repo, weights or write location come from the server only.
@@ -292,6 +309,13 @@ class ModelService:
                 f"Unknown model {model_id!r}; the model catalog has not been "
                 "synced with it yet. Try again after the next sync."
             )
+        availability_error = self._model_availability_error(model_id)
+        if availability_error:
+            return failed(availability_error)
+        # A shape the cluster can't run is refused before any download or job:
+        # LaunchRefused, which the API answers with 422 and the reason.
+        self.llm_client.check_launch_shape(model_id, params)
+
         hf_repo_id = db_model.huggingfaceId
         cached_gated = db_model.gated
 
@@ -524,6 +548,9 @@ class ModelService:
         )
         if db_model is None:
             return fail(f"Model {model_id!r} is no longer in the model catalog.")
+        availability_error = self._model_availability_error(model_id)
+        if availability_error:
+            return fail(availability_error)
         if db_model.gated:
             state, error = gated_model_download_state(model_id)
         else:
@@ -873,7 +900,9 @@ class ModelService:
         normalized = normalized.split("+", 1)[0].split(" ", 1)[0]
         return normalized
 
-    def _get_slurm_state_from_sacct(self, slurm_job_id: str) -> Optional[str]:
+    def _get_slurm_state_from_sacct(
+        self, slurm_job_id: str, timeout: Optional[float] = None
+    ) -> Optional[str]:
         """Fallback lookup for terminal status when scontrol no longer has the job."""
         if not slurm_job_id:
             return None
@@ -890,6 +919,7 @@ class ModelService:
                 check=False,
                 capture_output=True,
                 text=True,
+                timeout=timeout,
             )
             if proc.returncode != 0:
                 return None
@@ -922,8 +952,30 @@ class ModelService:
             return None
 
         # Skip if the deployment is already in a terminal state
-        if db_deployment.status in ["failed", "shutdown", "completed"]:
+        if db_deployment.status in ["shutdown", "completed"]:
             return db_deployment
+        # A failed row can still have a live job: vec-inf reports FAILED from a
+        # line in the job's log while Slurm runs it (#101). Its job is cancelled
+        # like a running one unless sacct says it has ended. A launch that never
+        # submitted stores "failed" or NO_SLURM_JOB_YET, not a job id.
+        if db_deployment.status == "failed":
+            job_id = str(db_deployment.slurmJobId or "")
+            if not job_id.isdigit():
+                return db_deployment
+            state = self._get_slurm_state_from_sacct(
+                job_id, timeout=SACCT_SHUTDOWN_TIMEOUT
+            )
+            if self._normalize_slurm_state(state) in SLURM_ENDED_JOB_STATES:
+                return db_deployment
+            if not state:
+                # Cancelling an ended job does no harm; leaving a live one
+                # holds its nodes to the time limit (#101).
+                logger.warning(
+                    "sacct gave no state for job %s of failed deployment %s; "
+                    "cancelling it anyway",
+                    job_id,
+                    deployment_id,
+                )
 
         # Still waiting on its weights: no job to cancel, no GPUs allocated.
         if db_deployment.slurmJobId == NO_SLURM_JOB_YET:
@@ -951,9 +1003,15 @@ class ModelService:
                 db_deployment.slurmJobId,
                 shutdown_result.get("error"),
             )
-            db_deployment.errorMessage = (
-                shutdown_result.get("error") or "Failed to cancel Slurm job"
-            )
+            error = shutdown_result.get("error") or "Failed to cancel Slurm job"
+            # A failed row whose job had ended before sacct could say so: scancel
+            # refuses it, and the row keeps why it failed. Any other failure,
+            # here as for a running row, is recorded: the job may still run.
+            if db_deployment.status == "failed" and any(
+                gone in error.lower() for gone in SCANCEL_JOB_GONE
+            ):
+                return db_deployment
+            db_deployment.errorMessage = error
             db_deployment.updatedAt = datetime.utcnow()
             db.commit()
             db.refresh(db_deployment)
