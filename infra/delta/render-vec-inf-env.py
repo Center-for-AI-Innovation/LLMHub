@@ -10,7 +10,7 @@ Every cluster-specific field is overwritten:
     LLMHUB_VLLM_SIF_EFFECTIVE                   paths.image_path, paths.vllm_image_path
     LLMHUB_SLURM_ACCOUNT, LLMHUB_LAUNCH_PARTITION, LLMHUB_LAUNCH_RESOURCE_TYPE,
     LLMHUB_LAUNCH_TIME, LLMHUB_VEC_INF_LOG_DIR, LLMHUB_MODEL_WEIGHTS_PARENT_DIR,
-    LLMHUB_HF_CACHE, LLMHUB_TORCH_CACHE        default_args
+    LLMHUB_HF_CACHE                             default_args (read-only bind)
     LLMHUB_CONTAINER_LOAD_CMD                   containerization.module_load_cmd, when set
     LLMHUB_MODELS_OVERRIDE + LLMHUB_MODELS_YAML paths.cached_model_config_path, when an
                                                 override is set (below)
@@ -42,8 +42,9 @@ def render(template: dict, e: dict) -> dict:
         time=e["LLMHUB_LAUNCH_TIME"],
         log_dir=e["LLMHUB_VEC_INF_LOG_DIR"],
         model_weights_parent_dir=e["LLMHUB_MODEL_WEIGHTS_PARENT_DIR"],
-        bind=f"{e['LLMHUB_HF_CACHE']}:{e['LLMHUB_HF_CACHE']}:ro,"
-        f"{e['LLMHUB_TORCH_CACHE']}:/root/.cache/torch_inductor",
+        # Compile caches are per user (TORCHINDUCTOR_CACHE_DIR in VEC_INF_ENV),
+        # under the $HOME/.cache vec-inf binds from the user's workspace.
+        bind=f"{e['LLMHUB_HF_CACHE']}:{e['LLMHUB_HF_CACHE']}:ro",
     )
     # Only when set, so a cluster that does not need it (Delta) renders exactly as before.
     if e.get("LLMHUB_CONTAINER_LOAD_CMD"):

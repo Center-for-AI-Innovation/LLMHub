@@ -188,7 +188,6 @@ is sourced before `delta.env`'s defaults and holds only what differs:
 | account | `bfmz-delta-gpu` | `bfmz-dtai-gh` |
 | partition / GPU type | `gpuA100x4-interactive` / `nvidia_a100` | `ghx4-interactive` / `nvidia_gh200_120gb` |
 | dev image pin | `vllm-v0.19.1-slingshot-v3.sif` | `vllm-v0.28.0-slingshot-deltaai.sif` |
-| torch-inductor cache (service user) | `…/public/torch_inductor` | `…/public/torch_inductor-deltaai` |
 | job pre-command (`module_load_cmd`) | none | `export SLURM_NETWORK=disable_rdzv_get` (the site value); on 1-node jobs also `APPTAINERENV_NCCL_NET_PLUGIN=none` |
 | catalog (`models.yaml`) | `backend/config/models.yaml` as is | that, through `config/models-deltaai.yaml` (`render-models.py`): five 2-node A100 entries at 1 node TP=4, no Mllama, no 405B, Qwen3-235B at 2 nodes TP=4 PP=2 |
 | fit-estimator hardware table (`LLMHUB_HARDWARE_TABLE`) | `delta` | `delta-ai-ncsa` |
@@ -325,12 +324,15 @@ Three things about the rendered inference config, each found by a failed job:
   downloads under `MODEL_STORE_ROOT` (default `/projects/modelcache/restricted`),
   which must remain accessible only to the service account.
 
-- **The torch-inductor cache must be writable by whoever runs the job.**
-  vLLM 0.19 compiles at startup and writes under `TORCHINDUCTOR_CACHE_DIR`. The
-  shared `/projects/modelcache/public/torch_inductor` is `rwx` only for
-  `svcdeltallmhub` and the `svcllmhub<netid>` accounts (ACL), so a direct-mode
-  stack run as anyone else gets `$LLMHUB_DEPLOY_ROOT/torch-inductor` (job
-  21500755: `PermissionError … /root/.cache/torch_inductor/vc`).
+- **Compile caches are per user.** vLLM 0.19 compiles at startup and writes
+  under `TORCHINDUCTOR_CACHE_DIR`, which `VEC_INF_ENV` sets to
+  `$HOME/.cache/torch_inductor`: `$HOME` expands in the job, where vec-inf
+  binds the launching account's `<work_dir>/.vec-inf-cache` at `$HOME/.cache`.
+  vLLM's own `torch_compile_cache` lands beside it. Nothing is shared between
+  accounts. A shared writable cache failed for every account added after its
+  subdirectories existed: default ACLs don't reach existing directories. A `local.env` that
+  overrides `LLMHUB_VEC_INF_ENV` must keep that entry, single-quoted so `$HOME`
+  stays literal; `preflight` checks it.
 - **`FI_LOG_PROV=none` in `VEC_INF_ENV`.** The Slingshot image sets
   `FI_LOG_LEVEL=warn`; libfabric's CXI provider then writes endpoint-close
   warnings to stderr, and vec-inf marks the job FAILED on the first stderr line
