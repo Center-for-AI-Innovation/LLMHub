@@ -82,6 +82,11 @@ class InfrastructureManager:
             "hostname_patterns": ["delta-ai"],
             "default": False,
         },
+        "slinky": {
+            "name": "Slinky",
+            "hostname_patterns": ["slurm-"],
+            "default": False,
+        },
         "magic-castle-radiant": {
             "name": "Magic Castle Radiant",
             "hostname_patterns": ["magic-castle-radiant", "magic-castle", "llmhub"],
