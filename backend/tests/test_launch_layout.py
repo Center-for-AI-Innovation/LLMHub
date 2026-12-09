@@ -84,6 +84,7 @@ CATALOG = {
     "NullTP-1x4": _entry(4, 1, **{TP: None}),
     "YesTP-1x1": _entry(1, 1, **{TP: True}),
     "HalfTP-1x4": _entry(4, 1, **{TP: 4.5}),
+    "InfTP-1x4": _entry(4, 1, **{TP: float("inf")}),
 }
 
 
@@ -596,10 +597,12 @@ def test_a_downloading_row_from_before_layouts_were_kept_resolves_at_submit(
         ("WordTP-1x4", (4, 1), "--tensor-parallel-size is 'four', not a whole number"),
         ("WordPP-2x4", (4, 2), "--pipeline-parallel-size is 'two', not a whole number"),
         ("NullTP-1x4", (4, 1), "--tensor-parallel-size is None, not a whole number"),
-        # int(True) is 1: a YAML `yes` would otherwise run TP 1.
+        # int(True) is 1: a YAML `yes` was checked as TP 1, submitted as a bare flag.
         ("YesTP-1x1", (1, 1), "--tensor-parallel-size is True, not a whole number"),
-        # int(4.5) is 4: it would otherwise run TP 4.
+        # int(4.5) is 4: 4.5 was checked as TP 4, submitted as 4.5.
         ("HalfTP-1x4", (4, 1), "--tensor-parallel-size is 4.5, not a whole number"),
+        # int(inf) raises OverflowError, which vllm_arg_int did not catch.
+        ("InfTP-1x4", (4, 1), "--tensor-parallel-size is inf, not a whole number"),
     ],
 )
 def test_refuses_a_catalog_tp_or_pp_that_is_not_a_whole_number(
@@ -608,3 +611,36 @@ def test_refuses_a_catalog_tp_or_pp_that_is_not_a_whole_number(
     response = api.launch(model, num_gpus=counts[0], num_nodes=counts[1])
 
     assert_refused(api, response, reason)
+
+
+def test_a_legacy_downloading_row_whose_catalog_tp_is_inf_fails(
+    api, gate_calls, monkeypatch
+):
+    """A row recorded before layouts were kept resolves at submit; a catalog
+    TP of .inf then fails it, instead of leaving it "launching"."""
+    monkeypatch.setattr(
+        "app.services.model_service.start_public_model_download", lambda repo: True
+    )
+    api.launch("Plain-1x4", num_gpus=4, num_nodes=1)
+    row = api.db.query(ModelDeployment).one()
+    row.resourceAllocation = {
+        k: v for k, v in row.resourceAllocation.items() if k != "launchLayout"
+    }
+    api.db.commit()
+    catalog = Path(os.environ["VEC_INF_MODEL_CONFIG"])
+    models = yaml.safe_load(catalog.read_text())
+    models["models"]["Plain-1x4"]["vllm_args"][TP] = float("inf")
+    catalog.write_text(yaml.safe_dump(models))
+
+    monkeypatch.setattr(
+        "app.services.model_service.public_model_download_state",
+        lambda repo: ("ready", None),
+    )
+    model_controller.model_service.advance_downloading_deployments(api.db)
+
+    api.db.refresh(row)
+    assert row.status == "failed"
+    assert row.errorMessage == (
+        "the catalog entry's --tensor-parallel-size is inf, not a whole number"
+    )
+    assert api.scripts() == []

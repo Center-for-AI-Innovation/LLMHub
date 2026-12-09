@@ -117,7 +117,7 @@ def _size(engine_args: Optional[Dict[str, Any]], flag: str) -> int:
         return 1
     size = vllm_arg_int(engine_args, flag)
     raw = engine_args[flag]
-    # vllm_arg_int truncates a float: 4.5 would run as 4.
+    # vllm_arg_int truncates a float: 4.5 would be checked and sized as 4.
     if size is None or (isinstance(raw, float) and raw != size):
         raise LaunchRefused(
             f"the catalog entry's {flag} is {engine_args[flag]!r}, not a whole number"
