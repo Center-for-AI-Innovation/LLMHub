@@ -32,6 +32,7 @@ from app.utils.infrastructure import (
     get_vec_inf_log_base_dir,
     get_vec_inf_user_workspace_dir,
 )
+from app.utils.launch_layout import Layout, requests_layout
 from app.utils.llm_inference import (
     LLMInferenceClient,
     ensure_gated_model_weights_for_user,
@@ -47,6 +48,9 @@ logger = get_logger("model_service")
 # resourceAllocation key holding the memory check's warning for a launch it
 # thinks won't fit; appended to the error if the job then fails.
 FIT_WARNING_KEY = "fitWarning"
+# resourceAllocation key holding the layout a launch resolved, for a request
+# that set a GPU or node count, so its job is submitted with that same layout.
+LAYOUT_KEY = "launchLayout"
 
 
 def _job_failure_message(deployment: ModelDeployment, message: str) -> str:
@@ -312,9 +316,16 @@ class ModelService:
         availability_error = self._model_availability_error(model_id)
         if availability_error:
             return failed(availability_error)
-        # A shape the cluster can't run is refused before any download or job:
+        # The launch's layout, resolved once (#199): the memory gate sizes it and
+        # the job launches with it, now or once its weights are in. A shape the
+        # cluster can't run is refused here, before any download or job:
         # LaunchRefused, which the API answers with 422 and the reason.
-        self.llm_client.check_launch_shape(model_id, params)
+        try:
+            layout = self.llm_client.resolve_launch_layout(model_id, params)
+        except RuntimeError as exc:
+            return failed(str(exc))
+        if layout is not None:
+            resource_allocation[LAYOUT_KEY] = layout.to_record()
 
         hf_repo_id = db_model.huggingfaceId
         cached_gated = db_model.gated
@@ -342,8 +353,9 @@ class ModelService:
                 partition=params.get("partition"),
                 resource_type=params.get("resource_type"),
                 max_model_len=params.get("max_model_len"),
-                tensor_parallel_size=params.get("num_gpus"),
-                num_nodes=params.get("num_nodes"),
+                # The layout that launches; without one, the catalog's stands.
+                tensor_parallel_size=None if layout is None else layout.tensor_parallel,
+                num_nodes=None if layout is None else layout.num_nodes,
                 max_num_seqs=params.get("max_num_seqs"),
                 hf_token=hf_token,
             )
@@ -403,6 +415,7 @@ class ModelService:
             enable_cloudflare_tunnel,
             deployment.userId,
             deployment_api_key,
+            layout,
         )
         if error:
             return failed(error)
@@ -425,8 +438,9 @@ class ModelService:
         enable_cloudflare_tunnel: bool,
         user_id: Any,
         deployment_api_key: str,
+        layout: Optional[Layout],
     ) -> Tuple[Optional[str], Optional[str]]:
-        """Prepare weights, allocate GPUs and submit the job.
+        """Prepare weights, allocate GPUs and submit the job with ``layout``.
 
         Returns ``(slurm_job_id, None)``, or ``(None, error)`` with any GPUs
         released again.
@@ -488,6 +502,7 @@ class ModelService:
             model_id,
             enable_cloudflare_tunnel=enable_cloudflare_tunnel,
             deployment_api_key=deployment_api_key,
+            layout=layout,
             **params,
         )
 
@@ -598,6 +613,15 @@ class ModelService:
 
         params = dict(db_deployment.resourceAllocation or {})
         enable_cloudflare_tunnel = params.pop("enable_cloudflare_tunnel", False)
+        # The layout resolved when the launch was requested, not re-resolved
+        # against the catalog as it stands now (#199).
+        layout = Layout.from_record(params.pop(LAYOUT_KEY, None))
+        if layout is None and requests_layout(params):
+            # A row recorded before launches kept their layout.
+            try:
+                layout = self.llm_client.resolve_launch_layout(model_id, params)
+            except (RuntimeError, ValueError) as exc:
+                return fail(str(exc))
         if db_model.huggingfaceId:
             params["hf_model"] = db_model.huggingfaceId
         # Rows recorded before deployments had keys get one now.
@@ -610,6 +634,7 @@ class ModelService:
             enable_cloudflare_tunnel,
             db_deployment.userId,
             deployment_api_key,
+            layout,
         )
         if error:
             return fail(error)

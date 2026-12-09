@@ -1262,3 +1262,83 @@ def test_launch_shim_passes_the_payload_key_to_the_direct_client(
     assert seen["deployment_api_key"] == "deployment-key-xyz"
     assert seen["num_gpus"] == 2
     assert not payload.exists()
+
+
+@pytest.mark.parametrize(
+    "layout", [None, launch_layout.Layout(4, 2, 4, 2, from_catalog=False)]
+)
+def test_impersonated_launch_runs_the_layout_it_was_given(
+    monkeypatch, tmp_path, layout
+):
+    """#199: the shim launches with the backend's layout; it resolves none."""
+    from app.utils import vec_inf_launch_shim
+
+    wrapper_path = tmp_path / "impersonate-wrapper"
+    wrapper_path.write_text("#!/bin/sh\nexit 0\n")
+    wrapper_path.chmod(0o755)
+    workspace_dir = tmp_path / "alice"
+    workspace_dir.mkdir()
+    launched = []
+
+    class ShimDirectClient(FakeDirectClient):
+        def launch_model(self, model_name, layout=None, **kwargs):
+            launched.append(layout)
+            return {"success": True, "job_id": "1", "slurm_job_id": "1"}
+
+    def resolve_nothing(*_args, **_kwargs):
+        raise AssertionError("the shim resolved a layout")
+
+    def run_the_shim(command, **kwargs):
+        # The shim, in-process, on the payload file the wrapper would hand it.
+        monkeypatch.setattr("sys.argv", ["shim", command[-1]])
+        assert vec_inf_launch_shim.main() == 0
+        return SimpleNamespace(
+            returncode=0, stdout='{"success": true, "job_id": "1"}', stderr=""
+        )
+
+    monkeypatch.setattr(
+        vec_inf_launch_shim, "LLMInferenceDirectClient", ShimDirectClient
+    )
+    monkeypatch.setattr(launch_layout, "resolve_layout", resolve_nothing)
+    monkeypatch.setattr(
+        settings, "VEC_INF_EXECUTION_MODE", VecInfExecutionMode.IMPERSONATE
+    )
+    monkeypatch.setattr(settings, "VEC_INF_IMPERSONATE_SCRIPT", str(wrapper_path))
+    monkeypatch.setattr(
+        llm_inference, "_ensure_impersonated_workspace_dir", lambda _: workspace_dir
+    )
+    monkeypatch.setattr(
+        llm_inference, "_ensure_shared_cache_dir_access", lambda _username: None
+    )
+    monkeypatch.setattr(
+        llm_inference, "_select_user_slurm_account", lambda *_a, **_k: "acct"
+    )
+    monkeypatch.setattr(
+        llm_inference, "_restrict_acl_to_cluster_user", lambda *_args: None
+    )
+    monkeypatch.setattr(llm_inference.subprocess, "run", run_the_shim)
+
+    result = llm_inference.LLMInferenceClient().launch_model(
+        "Qwen/Qwen3-8B",
+        cluster_username="alice",
+        layout=layout,
+        num_gpus=4,
+        num_nodes=2,
+    )
+
+    assert result["success"] is True
+    assert launched == [layout]
+
+
+def test_resolve_launch_layout_says_when_vec_inf_has_no_config():
+    client = object.__new__(llm_inference.LLMInferenceDirectClient)
+
+    class NoConfig:
+        def get_model_config(self, model_name):
+            raise KeyError(model_name)
+
+    client.client = NoConfig()
+
+    assert client.resolve_launch_layout("Qwen3-8B", {"num_gpus": None}) is None
+    with pytest.raises(RuntimeError, match="No vec-inf config for Qwen3-8B"):
+        client.resolve_launch_layout("Qwen3-8B", {"num_gpus": 2})

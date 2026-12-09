@@ -7,6 +7,10 @@ catalog entry's own layout, unchanged. A request that sets either gets:
   match the entry's (#112: an explicit request used to replace them);
 - otherwise TP = GPUs per node and PP = nodes.
 
+That layout is resolved once per launch, by ``ModelService.launch_model``, and
+the same ``Layout`` is what the memory gate sizes, what the launch renders and,
+for a launch that waits for its weights, what the job is submitted with (#199).
+
 That request is then checked against the partition it will run on, before any
 weights are fetched or any launcher is built. These shapes are refused, with
 the reason:
@@ -19,7 +23,9 @@ the reason:
 - TP across nodes, which no runnable catalog entry needs;
 - multinode on an engine other than vLLM: vec-inf starts SGLang's nodes as one
   ``srun`` step each, and DeltaAI's per-step VNI keeps them apart;
-- multinode on a vec-inf the multinode adapter was not tested against.
+- multinode on a vec-inf the multinode adapter was not tested against;
+- a catalog TP or PP flag that is not a whole number, when the catalog's own
+  flags stand (YAML ``yes`` included).
 
 Shapes vec-inf itself refuses (counts below 1, a GPU total that is not a power
 of two, TP x PP not the GPU total) are refused here too, before any download.
@@ -34,10 +40,11 @@ limits apply.
 
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.config.logging import get_logger
+from app.services.fit_estimator.concurrency import vllm_arg_int
 
 logger = get_logger("launch_layout")
 
@@ -69,13 +76,33 @@ class Layout:
             f"{PP_FLAG}={self.pipeline_parallel}",
         ]
 
+    def to_record(self) -> Dict[str, Any]:
+        """JSON form, for the impersonation payload and the deployment row."""
+        return asdict(self)
+
+    @classmethod
+    def from_record(cls, record: Any) -> Optional["Layout"]:
+        """The layout ``to_record`` wrote; None for no record."""
+        if record is None:
+            return None
+        return cls(**record)
+
 
 def _engine(config: Any) -> str:
     return getattr(config, "engine", None) or "vllm"
 
 
 def _size(engine_args: Optional[Dict[str, Any]], flag: str) -> int:
-    return int((engine_args or {}).get(flag, 1))
+    """The catalog's TP or PP: 1 when the flag is absent, as vec-inf defaults it."""
+    engine_args = engine_args or {}
+    if flag not in engine_args:
+        return 1
+    size = vllm_arg_int(engine_args, flag)
+    if size is None:
+        raise LaunchRefused(
+            f"the catalog entry's {flag} is {engine_args[flag]!r}, not a whole number"
+        )
+    return size
 
 
 def requests_layout(params: Dict[str, Any]) -> bool:

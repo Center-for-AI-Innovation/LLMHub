@@ -2,6 +2,7 @@ import json
 import os
 import sys
 
+from app.utils.launch_layout import Layout
 from app.utils.llm_inference import LLMInferenceDirectClient
 
 
@@ -66,11 +67,20 @@ def main() -> int:
         )
         return 1
 
+    # The layout the backend resolved for this launch (#199); null when the
+    # request set no GPU or node count and the catalog's stands.
+    try:
+        layout = Layout.from_record(payload.get("layout"))
+    except TypeError as exc:
+        print(json.dumps({"success": False, "error": f"Invalid layout: {exc}"}))
+        return 1
+
     client = LLMInferenceDirectClient()
     result = client.launch_model(
         model_name,
         enable_cloudflare_tunnel=enable_cloudflare_tunnel,
         deployment_api_key=deployment_api_key,
+        layout=layout,
         **params,
     )
     print(json.dumps(result))

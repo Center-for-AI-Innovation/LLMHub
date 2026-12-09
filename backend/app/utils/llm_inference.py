@@ -774,8 +774,9 @@ class LLMInferenceDirectClient:
     ):
         """Map API payload params to LaunchOptions.
 
-        ``layout`` is the request's parallel layout (``launch_layout``), when the
-        request sets a GPU or node count; without one, the catalog's stands.
+        ``layout`` is the request's parallel layout (``resolve_launch_layout``),
+        when the request sets a GPU or node count; without one, the catalog's
+        stands.
         """
         mapped: Dict[str, Any] = {}
 
@@ -855,20 +856,18 @@ class LLMInferenceDirectClient:
         model_name: str,
         enable_cloudflare_tunnel: bool = False,
         deployment_api_key: Optional[str] = None,
+        layout: Optional[launch_layout.Layout] = None,
         **params,
     ):
         """Launch a model using the vec-inf Python API.
 
         ``deployment_api_key`` becomes vLLM's API key for this deployment.
+        ``layout`` is the one ``resolve_launch_layout`` gave for this launch;
+        it is used as given, never resolved again here.
         """
         # SDK tunnel support is handled externally for now.
         _ = enable_cloudflare_tunnel
         try:
-            layout = None
-            if launch_layout.requests_layout(params):
-                layout = launch_layout.resolve_layout(
-                    self.client.get_model_config(model_name), params
-                )
             options = self._build_launch_options(layout, **params)
             with _upstream_key_in_environ(deployment_api_key):
                 # Multinode vLLM goes through LLMHub's adapter (one srun step, no
@@ -978,26 +977,27 @@ class LLMInferenceDirectClient:
             logger.error("Failed to get model details: %s", exc)
             return {"success": False, "error": str(exc)}
 
-    def check_launch_shape(self, model_name: str, params: Dict[str, Any]) -> None:
-        """Raise ``launch_layout.LaunchRefused`` for a shape the cluster can't run.
+    def resolve_launch_layout(
+        self, model_name: str, params: Dict[str, Any]
+    ) -> Optional[launch_layout.Layout]:
+        """The launch's parallel layout, checked against the cluster: once per launch.
 
-        Only a request that sets its own GPU or node count is checked; without
-        one, the catalog entry's own layout launches as before.
+        None when the request sets no GPU or node count: the catalog entry's
+        own layout then launches as before, unchecked. Raises
+        ``launch_layout.LaunchRefused`` for a shape the cluster can't run, and
+        ``RuntimeError`` when vec-inf has no config for the model.
         """
         if not launch_layout.requests_layout(params):
-            return
+            return None
         try:
             config = self.client.get_model_config(model_name)
         except Exception as exc:
-            # vec-inf's own launch then fails on the model, as it did before.
-            logger.warning(
-                "Layout unchecked: no vec-inf config for %s: %s", model_name, exc
-            )
-            return
+            raise RuntimeError(f"No vec-inf config for {model_name}: {exc}") from exc
         layout = launch_layout.resolve_layout(config, params)
         launch_layout.check_layout(
             config, layout, params.get("partition") or config.partition
         )
+        return layout
 
     def _verify_config_files(self, config_dir: str):
         """Verify that environment.yaml and models.yaml exist in the config directory."""
@@ -1074,6 +1074,7 @@ class LLMInferenceClient:
         enable_cloudflare_tunnel: bool,
         params: Dict[str, Any],
         deployment_api_key: Optional[str] = None,
+        layout: Optional[launch_layout.Layout] = None,
     ) -> str:
         return json.dumps(
             {
@@ -1081,6 +1082,8 @@ class LLMInferenceClient:
                 "enable_cloudflare_tunnel": enable_cloudflare_tunnel,
                 "params": params,
                 "deployment_api_key": deployment_api_key,
+                # The shim launches with this layout; it never resolves its own.
+                "layout": None if layout is None else layout.to_record(),
             }
         )
 
@@ -1129,6 +1132,7 @@ class LLMInferenceClient:
         enable_cloudflare_tunnel: bool,
         cluster_username: Optional[str],
         deployment_api_key: Optional[str] = None,
+        layout: Optional[launch_layout.Layout] = None,
         **params,
     ):
         if not cluster_username:
@@ -1192,7 +1196,7 @@ class LLMInferenceClient:
         # can't travel that way). The file lands in the impersonated user's
         # workspace, readable only by the owner and that user, and is deleted after.
         payload = self._build_launch_payload(
-            model_name, enable_cloudflare_tunnel, params, deployment_api_key
+            model_name, enable_cloudflare_tunnel, params, deployment_api_key, layout
         )
         payload_path = workspace_dir / f".launch-payload-{uuid.uuid4().hex}.json"
         fd = os.open(str(payload_path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -1298,6 +1302,7 @@ class LLMInferenceClient:
         enable_cloudflare_tunnel: bool = False,
         cluster_username: Optional[str] = None,
         deployment_api_key: Optional[str] = None,
+        layout: Optional[launch_layout.Layout] = None,
         **params,
     ):
         if self.execution_mode == VecInfExecutionMode.IMPERSONATE:
@@ -1306,12 +1311,14 @@ class LLMInferenceClient:
                 enable_cloudflare_tunnel=enable_cloudflare_tunnel,
                 cluster_username=cluster_username,
                 deployment_api_key=deployment_api_key,
+                layout=layout,
                 **params,
             )
         return self.direct_client.launch_model(
             model_name,
             enable_cloudflare_tunnel=enable_cloudflare_tunnel,
             deployment_api_key=deployment_api_key,
+            layout=layout,
             **params,
         )
 
@@ -1332,8 +1339,10 @@ class LLMInferenceClient:
     def get_model_details(self, model_name: str):
         return self.direct_client.get_model_details(model_name)
 
-    def check_launch_shape(self, model_name: str, params: Dict[str, Any]) -> None:
-        self.direct_client.check_launch_shape(model_name, params)
+    def resolve_launch_layout(
+        self, model_name: str, params: Dict[str, Any]
+    ) -> Optional[launch_layout.Layout]:
+        return self.direct_client.resolve_launch_layout(model_name, params)
 
     def get_tunnel_url(
         self,

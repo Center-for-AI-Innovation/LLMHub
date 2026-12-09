@@ -9,6 +9,7 @@ vec-inf launcher built, no script submitted, no download started, no row.
 """
 
 import os
+from pathlib import Path
 
 import pytest
 import yaml
@@ -58,7 +59,16 @@ def _entry(gpus, nodes, engine="vllm", **engine_args):
 
 TP = "--tensor-parallel-size"
 PP = "--pipeline-parallel-size"
+# The one entry in the backend's catalog whose TP is not its GPUs per node
+# (4 GPUs x 2 nodes, TP 8): what #199's memory gate got wrong. Taken from
+# models.yaml as it is, run on this test's partition.
+VISION = "Llama-3.2-90B-Vision-Instruct"
+BACKEND_CATALOG = Path(__file__).resolve().parents[1] / "config" / "models.yaml"
 CATALOG = {
+    VISION: {
+        **yaml.safe_load(BACKEND_CATALOG.read_text())["models"][VISION],
+        "partition": PARTITION,
+    },
     # A 1-node entry whose layout is not TP = GPUs per node: what #112 lost.
     "Tuned-1x4": _entry(4, 1, **{TP: 2, PP: 2}),
     "Plain-1x4": _entry(4, 1, **{TP: 4}),
@@ -68,6 +78,11 @@ CATALOG = {
     "Sglang-1x4": _entry(4, 1, engine="sglang", **{TP: 4}),
     # TP x PP short of the GPUs: vec-inf would refuse it after the download.
     "Short-1x4": _entry(4, 1, **{TP: 2}),
+    # Catalog TP/PP flags that are not whole numbers (#199).
+    "WordTP-1x4": _entry(4, 1, **{TP: "four"}),
+    "WordPP-2x4": _entry(4, 2, **{TP: 4, PP: "two"}),
+    "NullTP-1x4": _entry(4, 1, **{TP: None}),
+    "YesTP-1x1": _entry(1, 1, **{TP: True}),
 }
 
 
@@ -472,3 +487,121 @@ def test_partition_limits_are_unknown_when_sinfo_lists_nothing(monkeypatch):
     monkeypatch.setattr(launch_layout, "_sinfo", lambda: "")
 
     assert launch_layout.partition_limits() is None
+
+
+# --- #199: one layout per launch, and the one the memory gate sizes ---------
+
+
+@pytest.fixture
+def resolutions(monkeypatch):
+    """The model of every layout resolution, in order."""
+    calls = []
+    real = launch_layout.resolve_layout
+
+    def counting(config, params):
+        calls.append(config.model_name)
+        return real(config, params)
+
+    monkeypatch.setattr(launch_layout, "resolve_layout", counting)
+    return calls
+
+
+@pytest.fixture
+def gate_calls(monkeypatch):
+    """The arguments of every memory gate call; the gate itself does not run."""
+    calls = []
+
+    def spy(model_name, _details, **kwargs):
+        calls.append(kwargs)
+        return None
+
+    monkeypatch.setattr(
+        "app.services.model_service.check_launch_memory_gate_for_model", spy
+    )
+    return calls
+
+
+def test_the_memory_gate_sizes_the_layout_that_launches(api, gate_calls):
+    """One node of the 2-node TP 8 entry runs TP 4: the gate must size TP 4."""
+    response = api.launch(VISION, num_nodes=1)
+
+    assert response.status_code == 201, response.text
+    (script,) = api.scripts()
+    assert (_flag(script, TP), _flag(script, PP)) == ("4", "1")
+    assert [(c["tensor_parallel_size"], c["num_nodes"]) for c in gate_calls] == [(4, 1)]
+
+
+def test_an_immediate_launch_resolves_its_layout_once(api, resolutions):
+    response = api.launch("Plain-1x4", num_gpus=4, num_nodes=2)
+
+    assert response.status_code == 201, response.text
+    (script,) = api.scripts()
+    assert (_flag(script, TP), _flag(script, PP)) == ("4", "2")
+    assert resolutions == ["Plain-1x4"]
+
+
+def test_a_launch_that_waits_for_its_weights_resolves_its_layout_once(
+    api, resolutions, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.services.model_service.start_public_model_download", lambda repo: True
+    )
+    response = api.launch("Plain-1x4", num_gpus=4, num_nodes=2)
+
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "downloading"
+    assert api.scripts() == []
+
+    monkeypatch.setattr(
+        "app.services.model_service.public_model_download_state",
+        lambda repo: ("ready", None),
+    )
+    model_controller.model_service.advance_downloading_deployments(api.db)
+
+    (script,) = api.scripts()
+    assert (_flag(script, TP), _flag(script, PP)) == ("4", "2")
+    assert api.db.query(ModelDeployment).one().status == "pending"
+    assert resolutions == ["Plain-1x4"]
+
+
+def test_a_downloading_row_from_before_layouts_were_kept_resolves_at_submit(
+    api, resolutions, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.services.model_service.start_public_model_download", lambda repo: True
+    )
+    api.launch("Plain-1x4", num_gpus=4, num_nodes=2)
+    row = api.db.query(ModelDeployment).one()
+    row.resourceAllocation = {
+        k: v for k, v in row.resourceAllocation.items() if k != "launchLayout"
+    }
+    api.db.commit()
+    resolutions.clear()
+
+    monkeypatch.setattr(
+        "app.services.model_service.public_model_download_state",
+        lambda repo: ("ready", None),
+    )
+    model_controller.model_service.advance_downloading_deployments(api.db)
+
+    (script,) = api.scripts()
+    assert (_flag(script, TP), _flag(script, PP)) == ("4", "2")
+    assert resolutions == ["Plain-1x4"]
+
+
+@pytest.mark.parametrize(
+    "model,counts,reason",
+    [
+        ("WordTP-1x4", (4, 1), "--tensor-parallel-size is 'four', not a whole number"),
+        ("WordPP-2x4", (4, 2), "--pipeline-parallel-size is 'two', not a whole number"),
+        ("NullTP-1x4", (4, 1), "--tensor-parallel-size is None, not a whole number"),
+        # int(True) is 1: a YAML `yes` would otherwise run TP 1.
+        ("YesTP-1x1", (1, 1), "--tensor-parallel-size is True, not a whole number"),
+    ],
+)
+def test_refuses_a_catalog_tp_or_pp_that_is_not_a_whole_number(
+    api, model, counts, reason
+):
+    response = api.launch(model, num_gpus=counts[0], num_nodes=counts[1])
+
+    assert_refused(api, response, reason)
