@@ -614,8 +614,17 @@ class ModelService:
         params = dict(db_deployment.resourceAllocation or {})
         enable_cloudflare_tunnel = params.pop("enable_cloudflare_tunnel", False)
         # The layout resolved when the launch was requested, not re-resolved
-        # against the catalog as it stands now (#199).
-        layout = Layout.from_record(params.pop(LAYOUT_KEY, None))
+        # against the catalog as it stands now (#199). A catalog layout
+        # (from_catalog) adds no flags, so its TP/PP are the catalog's at submit.
+        # The row is claimed: a record that can't be read must fail it, not
+        # leave it "launching", which no sweep revisits.
+        try:
+            layout = Layout.from_record(params.pop(LAYOUT_KEY, None))
+        except TypeError as exc:
+            return fail(
+                f"The launch's recorded layout can't be read ({exc}). "
+                "Launch the model again."
+            )
         if layout is None and requests_layout(params):
             # A row recorded before launches kept their layout.
             try:

@@ -24,8 +24,9 @@ the reason:
 - multinode on an engine other than vLLM: vec-inf starts SGLang's nodes as one
   ``srun`` step each, and DeltaAI's per-step VNI keeps them apart;
 - multinode on a vec-inf the multinode adapter was not tested against;
-- a catalog TP or PP flag that is not a whole number, when the catalog's own
-  flags stand (YAML ``yes`` included).
+- a catalog TP or PP flag that is not a whole number (``four``, ``null``,
+  ``4.5``, YAML ``yes``), when the request's counts are the entry's own, so the
+  catalog's flags would stand. A request with other counts replaces them.
 
 Shapes vec-inf itself refuses (counts below 1, a GPU total that is not a power
 of two, TP x PP not the GPU total) are refused here too, before any download.
@@ -40,10 +41,13 @@ limits apply.
 
 import re
 import subprocess
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.config.logging import get_logger
+
+# Loads the fit_estimator package (no vec-inf), in the backend and the shim
+# alike; nothing it imports may import this module or llm_inference.
 from app.services.fit_estimator.concurrency import vllm_arg_int
 
 logger = get_logger("launch_layout")
@@ -82,9 +86,23 @@ class Layout:
 
     @classmethod
     def from_record(cls, record: Any) -> Optional["Layout"]:
-        """The layout ``to_record`` wrote; None for no record."""
+        """The layout ``to_record`` wrote; None for no record.
+
+        Raises ``TypeError`` for anything else: other keys, or a value of
+        another type.
+        """
         if record is None:
             return None
+        if not isinstance(record, dict):
+            raise TypeError(f"a layout record is an object, not {record!r}")
+        names = [f.name for f in fields(cls)]
+        if sorted(record) != sorted(names):
+            raise TypeError(f"a layout record has the keys {names}, not {list(record)}")
+        for name in names:
+            value = record[name]
+            want_bool = name == "from_catalog"
+            if not isinstance(value, int) or isinstance(value, bool) != want_bool:
+                raise TypeError(f"a layout record's {name} is {value!r}")
         return cls(**record)
 
 
@@ -98,7 +116,9 @@ def _size(engine_args: Optional[Dict[str, Any]], flag: str) -> int:
     if flag not in engine_args:
         return 1
     size = vllm_arg_int(engine_args, flag)
-    if size is None:
+    raw = engine_args[flag]
+    # vllm_arg_int truncates a float: 4.5 would run as 4.
+    if size is None or (isinstance(raw, float) and raw != size):
         raise LaunchRefused(
             f"the catalog entry's {flag} is {engine_args[flag]!r}, not a whole number"
         )

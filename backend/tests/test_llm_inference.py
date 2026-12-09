@@ -1,12 +1,14 @@
 import json
 import os
 import pwd
+import re
 import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from multinode_helpers import ONE_NODE_MODEL, Launcher
 from vec_inf.client._helper import ModelLauncher
 from vec_inf.client._slurm_script_generator import SlurmScriptGenerator
 from vec_inf.client._slurm_templates import SLURM_SCRIPT_TEMPLATE
@@ -1253,6 +1255,8 @@ def test_launch_shim_passes_the_payload_key_to_the_direct_client(
                 "enable_cloudflare_tunnel": False,
                 "params": {"num_gpus": 2},
                 "deployment_api_key": "deployment-key-xyz",
+                # As the backend sends it since #199.
+                "layout": launch_layout.Layout(2, 1, 2, 1, False).to_record(),
             }
         )
     )
@@ -1267,10 +1271,8 @@ def test_launch_shim_passes_the_payload_key_to_the_direct_client(
 @pytest.mark.parametrize(
     "layout", [None, launch_layout.Layout(4, 2, 4, 2, from_catalog=False)]
 )
-def test_impersonated_launch_runs_the_layout_it_was_given(
-    monkeypatch, tmp_path, layout
-):
-    """#199: the shim launches with the backend's layout; it resolves none."""
+def test_impersonated_launch_hands_the_shim_its_layout(monkeypatch, tmp_path, layout):
+    """#199: the backend's layout reaches the shim's client through the payload."""
     from app.utils import vec_inf_launch_shim
 
     wrapper_path = tmp_path / "impersonate-wrapper"
@@ -1285,9 +1287,6 @@ def test_impersonated_launch_runs_the_layout_it_was_given(
             launched.append(layout)
             return {"success": True, "job_id": "1", "slurm_job_id": "1"}
 
-    def resolve_nothing(*_args, **_kwargs):
-        raise AssertionError("the shim resolved a layout")
-
     def run_the_shim(command, **kwargs):
         # The shim, in-process, on the payload file the wrapper would hand it.
         monkeypatch.setattr("sys.argv", ["shim", command[-1]])
@@ -1299,7 +1298,6 @@ def test_impersonated_launch_runs_the_layout_it_was_given(
     monkeypatch.setattr(
         vec_inf_launch_shim, "LLMInferenceDirectClient", ShimDirectClient
     )
-    monkeypatch.setattr(launch_layout, "resolve_layout", resolve_nothing)
     monkeypatch.setattr(
         settings, "VEC_INF_EXECUTION_MODE", VecInfExecutionMode.IMPERSONATE
     )
@@ -1342,3 +1340,86 @@ def test_resolve_launch_layout_says_when_vec_inf_has_no_config():
     assert client.resolve_launch_layout("Qwen3-8B", {"num_gpus": None}) is None
     with pytest.raises(RuntimeError, match="No vec-inf config for Qwen3-8B"):
         client.resolve_launch_layout("Qwen3-8B", {"num_gpus": 2})
+
+
+def _run_shim(monkeypatch, tmp_path, payload):
+    """The shim, in-process, on a payload file, as the wrapper runs it."""
+    from app.utils import vec_inf_launch_shim
+
+    path = tmp_path / "payload.json"
+    path.write_text(json.dumps(payload))
+    monkeypatch.setattr("sys.argv", ["shim", str(path)])
+    return vec_inf_launch_shim.main()
+
+
+def _shim_payload(launcher, **extra):
+    return {
+        "model_name": ONE_NODE_MODEL,
+        "enable_cloudflare_tunnel": False,
+        "deployment_api_key": "k",
+        "params": {
+            "num_gpus": 2,
+            "num_nodes": 1,
+            "model_weights_parent_dir": str(launcher.tmp_path / "weights"),
+            "log_dir": str(launcher.log_dir),
+            "work_dir": str(launcher.tmp_path),
+            "account": "test-account",
+        },
+        **extra,
+    }
+
+
+def _parallel_sizes(script):
+    found = dict(re.findall(r"--(tensor|pipeline)-parallel-size[ =](\d+)", script))
+    return found.get("tensor"), found.get("pipeline")
+
+
+def test_the_shim_launches_the_payloads_layout_and_resolves_none(monkeypatch, tmp_path):
+    """#199: through the real client and vec-inf's launch, the shim submits the
+    layout it is handed; resolving one (as main's client did) fails the test."""
+    launcher = Launcher(monkeypatch, tmp_path)
+
+    def resolve_nothing(*_args, **_kwargs):
+        raise AssertionError("the shim resolved a layout")
+
+    monkeypatch.setattr(launch_layout, "resolve_layout", resolve_nothing)
+    layout = launch_layout.Layout(2, 1, 2, 1, from_catalog=False)
+
+    code = _run_shim(
+        monkeypatch, tmp_path, _shim_payload(launcher, layout=layout.to_record())
+    )
+
+    assert code == 0
+    (script,) = launcher.scripts()
+    assert _parallel_sizes(script) == ("2", "1")
+
+
+def test_the_shim_resolves_the_layout_an_old_backend_does_not_send(
+    monkeypatch, tmp_path, capsys
+):
+    """#199: the kit rebuilds the shim before it restarts the backend, so for a
+    while an old backend's payload, with no layout key, reaches the new shim.
+    Its counts still get their layout: TP 2, not the catalog's 4 on 2 GPUs."""
+    launcher = Launcher(monkeypatch, tmp_path)
+
+    code = _run_shim(monkeypatch, tmp_path, _shim_payload(launcher))
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[-1])["success"] is True
+    (script,) = launcher.scripts()
+    assert _parallel_sizes(script) == ("2", "1")
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        "4x1",
+        {"gpus_per_node": 4},
+        {**launch_layout.Layout(4, 1, 4, 1, False).to_record(), "extra": 1},
+        {**launch_layout.Layout(4, 1, 4, 1, False).to_record(), "tensor_parallel": "4"},
+        {**launch_layout.Layout(4, 1, 4, 1, False).to_record(), "from_catalog": 0},
+    ],
+)
+def test_a_layout_record_of_another_shape_is_refused(record):
+    with pytest.raises(TypeError):
+        launch_layout.Layout.from_record(record)

@@ -83,6 +83,7 @@ CATALOG = {
     "WordPP-2x4": _entry(4, 2, **{TP: 4, PP: "two"}),
     "NullTP-1x4": _entry(4, 1, **{TP: None}),
     "YesTP-1x1": _entry(1, 1, **{TP: True}),
+    "HalfTP-1x4": _entry(4, 1, **{TP: 4.5}),
 }
 
 
@@ -531,7 +532,7 @@ def test_the_memory_gate_sizes_the_layout_that_launches(api, gate_calls):
     assert [(c["tensor_parallel_size"], c["num_nodes"]) for c in gate_calls] == [(4, 1)]
 
 
-def test_an_immediate_launch_resolves_its_layout_once(api, resolutions):
+def test_an_immediate_launch_resolves_its_layout_once(api, resolutions, gate_calls):
     response = api.launch("Plain-1x4", num_gpus=4, num_nodes=2)
 
     assert response.status_code == 201, response.text
@@ -541,7 +542,7 @@ def test_an_immediate_launch_resolves_its_layout_once(api, resolutions):
 
 
 def test_a_launch_that_waits_for_its_weights_resolves_its_layout_once(
-    api, resolutions, monkeypatch
+    api, resolutions, gate_calls, monkeypatch
 ):
     monkeypatch.setattr(
         "app.services.model_service.start_public_model_download", lambda repo: True
@@ -565,7 +566,7 @@ def test_a_launch_that_waits_for_its_weights_resolves_its_layout_once(
 
 
 def test_a_downloading_row_from_before_layouts_were_kept_resolves_at_submit(
-    api, resolutions, monkeypatch
+    api, resolutions, gate_calls, monkeypatch
 ):
     monkeypatch.setattr(
         "app.services.model_service.start_public_model_download", lambda repo: True
@@ -597,6 +598,8 @@ def test_a_downloading_row_from_before_layouts_were_kept_resolves_at_submit(
         ("NullTP-1x4", (4, 1), "--tensor-parallel-size is None, not a whole number"),
         # int(True) is 1: a YAML `yes` would otherwise run TP 1.
         ("YesTP-1x1", (1, 1), "--tensor-parallel-size is True, not a whole number"),
+        # int(4.5) is 4: it would otherwise run TP 4.
+        ("HalfTP-1x4", (4, 1), "--tensor-parallel-size is 4.5, not a whole number"),
     ],
 )
 def test_refuses_a_catalog_tp_or_pp_that_is_not_a_whole_number(

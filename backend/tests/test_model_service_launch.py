@@ -1206,3 +1206,34 @@ def test_a_layout_without_a_vec_inf_config_fails_before_any_download(
     assert result.errorMessage == "No vec-inf config for Qwen3-8B: unknown model"
     assert downloads == []
     assert service.llm_client.calls == []
+
+
+@pytest.mark.parametrize(
+    "record", [{"gpus_per_node": 2}, "2x1", {"tensor_parallel": 2, "extra": 1}]
+)
+def test_an_unreadable_recorded_layout_fails_the_deployment(
+    monkeypatch, sql_db, record
+):
+    """#199: the row is claimed "launching" before its layout is read; a record
+    that can't be read must fail it, not leave it claimed for good."""
+    _catalog(sql_db, "Qwen3-8B", "Qwen/Qwen3-8B")
+    service = _service()
+    deployment = _launch_while_downloading(
+        monkeypatch, sql_db, service, "Qwen3-8B", num_gpus=2
+    )
+    assert "launchLayout" in deployment.resourceAllocation
+    deployment.resourceAllocation = {
+        **deployment.resourceAllocation,
+        "launchLayout": record,
+    }
+    sql_db.commit()
+
+    _download_state(monkeypatch, "ready")
+    service.advance_downloading_deployments(sql_db)
+
+    sql_db.refresh(deployment)
+    assert deployment.status == "failed"
+    assert deployment.errorMessage.startswith(
+        "The launch's recorded layout can't be read"
+    )
+    assert service.llm_client.calls == []
