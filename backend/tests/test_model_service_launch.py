@@ -1056,3 +1056,50 @@ def test_downloading_row_from_before_keys_gets_one_at_submission(monkeypatch, sq
     key = service.llm_client.calls[0]["deployment_api_key"]
     assert key
     assert deployment.vllmApiKey == key
+
+
+def test_launch_records_the_cached_weights_revision(monkeypatch, sql_db):
+    _catalog(sql_db, "Qwen3-8B", "Qwen/Qwen3-8B")
+    monkeypatch.setattr(
+        "app.services.model_service.start_public_model_download", lambda *a: False
+    )
+    monkeypatch.setattr(
+        "app.services.model_service.public_model_weights_revision",
+        lambda repo_id: "b" * 40 if repo_id == "Qwen/Qwen3-8B" else None,
+    )
+
+    result = _service().launch_model(
+        db=sql_db,
+        deployment=ModelDeploymentCreate(
+            modelName="Qwen3-8B", modelId="Qwen3-8B", userId=USER_ID
+        ),
+    )
+
+    assert result.status == "pending"
+    assert result.weightsRevision == "b" * 40
+
+
+def test_downloading_deployment_records_the_revision_once_submitted(
+    monkeypatch, sql_db
+):
+    _catalog(sql_db, "Gated-7B", "org/gated", gated="auto")
+    service = _service()
+    deployment = _launch_while_downloading(
+        monkeypatch, sql_db, service, "Gated-7B", hf_token="user-token"
+    )
+    assert deployment.weightsRevision is None
+
+    monkeypatch.setattr(
+        "app.services.model_service.resolve_gated_model_store_dir",
+        lambda model_name: "/store",
+    )
+    monkeypatch.setattr(
+        "app.services.model_service.gated_model_weights_revision",
+        lambda model_name: "a" * 40 if model_name == "Gated-7B" else None,
+    )
+    _download_state(monkeypatch, "ready")
+    service.advance_downloading_deployments(sql_db)
+
+    sql_db.refresh(deployment)
+    assert deployment.status == "pending"
+    assert deployment.weightsRevision == "a" * 40

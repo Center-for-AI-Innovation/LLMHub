@@ -36,7 +36,9 @@ from app.utils.llm_inference import (
     LLMInferenceClient,
     ensure_gated_model_weights_for_user,
     gated_model_download_state,
+    gated_model_weights_revision,
     public_model_download_state,
+    public_model_weights_revision,
     resolve_gated_model_store_dir,
     start_gated_model_download,
     start_public_model_download,
@@ -216,6 +218,7 @@ class ModelService:
         slurm_job_id: str,
         error_message: Optional[str] = None,
         vllm_api_key: Optional[str] = None,
+        weights_revision: Optional[str] = None,
     ) -> ModelDeployment:
         db_deployment = ModelDeployment(
             modelId=model_id,
@@ -226,6 +229,7 @@ class ModelService:
             errorMessage=error_message,
             resourceAllocation=resource_allocation,
             vllmApiKey=vllm_api_key,
+            weightsRevision=weights_revision,
             # Expiration is set when deployment becomes ready, so queued time
             # does not consume model lifetime.
             expiresAt=None,
@@ -234,6 +238,13 @@ class ModelService:
         db.commit()
         db.refresh(db_deployment)
         return db_deployment
+
+    @staticmethod
+    def _weights_revision(model_id: str, db_model: AvailableModel) -> Optional[str]:
+        """Hub commit of the weights a job submitted now would load, if known."""
+        if db_model.gated:
+            return gated_model_weights_revision(model_id)
+        return public_model_weights_revision(db_model.huggingfaceId)
 
     def launch_model(
         self, db: Session, deployment: ModelDeploymentCreate
@@ -396,6 +407,7 @@ class ModelService:
             status="pending",
             slurm_job_id=slurm_job_id,
             vllm_api_key=deployment_api_key,
+            weights_revision=self._weights_revision(model_id, db_model),
         )
 
     def _submit_launch(
@@ -604,6 +616,7 @@ class ModelService:
                     "slurmJobId": slurm_job_id,
                     "status": "pending",
                     "vllmApiKey": deployment_api_key,
+                    "weightsRevision": self._weights_revision(model_id, db_model),
                     "updatedAt": datetime.utcnow(),
                 },
                 synchronize_session=False,
