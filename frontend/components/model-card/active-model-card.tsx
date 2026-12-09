@@ -7,6 +7,7 @@ import Link from 'next/link';
 import {
   Loader2,
   Calendar,
+  GitCommitHorizontal,
   Square,
   ArrowRight,
   Share2,
@@ -131,6 +132,30 @@ const ActiveModelCard = memo(({
    
           <Calendar className="size-3 shrink-0" aria-hidden />
           <span>Expires <span suppressHydrationWarning>{formatLocalDateTime(deployment.expiresAt)}</span></span>
+        </p>
+      )}
+
+      {deployment?.weightsRevision && (
+        <p className="mb-2 flex items-center gap-1 text-sm text-muted-foreground">
+          <GitCommitHorizontal className="size-3 shrink-0" aria-hidden />
+          <span>
+            Weights{' '}
+            {model.huggingfaceId ? (
+              <a
+                href={`https://huggingface.co/${model.huggingfaceId}/tree/${encodeURIComponent(deployment.weightsRevision)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={deployment.weightsRevision}
+                className="font-mono underline-offset-2 hover:text-foreground hover:underline"
+              >
+                {deployment.weightsRevision.slice(0, 7)}
+              </a>
+            ) : (
+              <span className="font-mono" title={deployment.weightsRevision}>
+                {deployment.weightsRevision.slice(0, 7)}
+              </span>
+            )}
+          </span>
         </p>
       )}
 
