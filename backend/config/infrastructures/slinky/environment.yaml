@@ -1,0 +1,51 @@
+# Slinky cluster slurm-dev (namespace slurm-dev).
+# One GPU node (gpu-0), untyped GRES `gpu`, direct-mode account `root`.
+# Compute pods and the backend mount the persistent 200 Gi slurm-shared PVC at /shared.
+paths:
+  image_path: "/shared/llmhub/containers/vllm.sif"
+  vllm_image_path: "/shared/llmhub/containers/vllm.sif"
+  sglang_image_path: "/shared/llmhub/containers/sglang.sif"
+  cached_model_config_path: "/shared/llmhub/cached_model_config.yaml"
+
+containerization:
+  # Runs at the top of every vec-inf sbatch on the compute node. The backend
+  # pod's /opt/venv is not visible on gpu-0, so runtime helpers (jq, nc,
+  # find_port.sh, and the apptainer wrapper) live on the persistent /shared PVC.
+  # /shared/llmhub/bin/apptainer is first on PATH and drops root to coder so
+  # Apptainer uses squashfuse instead of a failing kernel squashfs mount.
+  module_load_cmd: "export PATH=/shared/llmhub/bin:$PATH; source /shared/llmhub/vec-inf/find_port.sh"
+  module_name: "apptainer"
+
+limits:
+  max_gpus_per_node: 4
+  max_num_nodes: 1
+  max_cpus_per_task: 32
+
+allowed_values:
+  qos: ["normal", "llm-test"]
+  partition: ["gpu"]
+  # Node GRES is `gpu` with no type (gres.conf Name=gpu). An empty
+  # resource_type submits `--gres=gpu:N`.
+  resource_type: ["", "gpu"]
+
+required_args:
+  account: "VEC_INF_ACCOUNT"
+  work_dir: "VEC_INF_WORK_DIR"
+
+default_args:
+  account: "root"
+  gpus_per_node: "1"
+  num_nodes: "1"
+  cpus_per_task: "8"
+  mem_per_node: "32G"
+  time: "01:00:00"
+  qos: "normal"
+  partition: "gpu"
+  resource_type: ""
+  exclude: ""
+  nodelist: ""
+  bind: "/shared/llmhub/cache/huggingface:/root/.cache/huggingface,/shared/llmhub/cache/torch:/root/.cache/torch_inductor"
+  venv: "apptainer"
+  data_type: "auto"
+  log_dir: "/shared/llmhub/logs"
+  model_weights_parent_dir: "/shared/llmhub/models"
