@@ -126,6 +126,11 @@ class Settings(BaseSettings):
         "FIT_ESTIMATOR_HARDWARE_YAML"
     )
 
+    # Also send [security] log lines to the host's syslog with this facility
+    # (e.g. authpriv) and tag. Unset: console only.
+    SECURITY_SYSLOG_FACILITY: Optional[str] = None
+    SECURITY_SYSLOG_TAG: str = "llmhub"
+
     model_config = SettingsConfigDict(
         env_file=_readable_dotenv_path(),
         case_sensitive=True,
