@@ -102,6 +102,8 @@ export interface ModelDeployment {
   endpointUrl: string | null;
   errorMessage: string | null;
   resourceAllocation: Record<string, unknown> | null;
+  /** Hub commit of the weights the job was submitted with; null when unknown. */
+  weightsRevision: string | null;
   createdAt: string;
   updatedAt: string;
   expiresAt: string | null;

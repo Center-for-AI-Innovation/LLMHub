@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
 
-from huggingface_hub import snapshot_download
+from huggingface_hub import HfApi, snapshot_download
 from huggingface_hub.file_download import repo_folder_name
 
 from app.config.config import VecInfExecutionMode, settings
@@ -334,19 +334,67 @@ def _download_state(key: str, ready: bool) -> Tuple[str, Optional[str]]:
     return "missing", None
 
 
+# Holds the Hub commit a gated model's weights were downloaded at. A local_dir
+# download keeps no refs/ or snapshots/ to read it back from.
+_STORE_REVISION_FILE = ".llmhub-revision"
+_COMMIT_SHA_RE = re.compile(r"[0-9a-f]{40}")
+
+
+def _read_commit_sha(path: Path) -> Optional[str]:
+    try:
+        value = path.read_text().strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return value if _COMMIT_SHA_RE.fullmatch(value) else None
+
+
+def gated_model_weights_revision(model_name: str) -> Optional[str]:
+    """Hub commit of ``model_name``'s weights in ``MODEL_STORE_ROOT``, if known.
+
+    None for weights staged by hand or stored before revisions were recorded.
+    """
+    try:
+        store_dir = _resolve_model_store_dir(model_name)
+    except ValueError:
+        return None
+    if store_dir is None:
+        return None
+    return _read_commit_sha(store_dir / _STORE_REVISION_FILE)
+
+
+def public_model_weights_revision(repo_id: Optional[str]) -> Optional[str]:
+    """Hub commit ``repo_id`` resolves to in ``MODEL_CACHE_DIR``, if cached.
+
+    Reads ``refs/main``, which is what an offline job loads the repo id from.
+    """
+    try:
+        dirs = _resolve_public_cache_repo_dir(repo_id)
+    except ValueError:
+        return None
+    if dirs is None:
+        return None
+    return _read_commit_sha(dirs[1] / "refs" / "main")
+
+
 def _download_gated_model(store_dir: Path, repo_id: str, hf_token: str) -> None:
     partial_dir = store_dir.with_name(store_dir.name + ".partial")
     error = None
     try:
         partial_dir.parent.mkdir(parents=True, exist_ok=True)
+        # Pinned to one commit, so the recorded revision is what was downloaded
+        # even if the repo is updated meanwhile.
+        revision = HfApi().model_info(repo_id, token=hf_token).sha
         # Reruns resume from partial_dir; original/ holds a duplicate raw checkpoint.
         snapshot_download(
             repo_id=repo_id,
             local_dir=partial_dir,
             token=hf_token,
+            revision=revision,
             ignore_patterns=["original/*"],
         )
         shutil.rmtree(partial_dir / ".cache", ignore_errors=True)
+        if revision:
+            (partial_dir / _STORE_REVISION_FILE).write_text(f"{revision}\n")
         # Hard links share these inodes, so the launching user must be able to read them.
         # Access is limited by the store and each user's model-weights directory.
         for path in [partial_dir, *partial_dir.rglob("*")]:

@@ -273,6 +273,8 @@ export const modelDeployment = pgTable('ModelDeployment',
     proxyUrl: varchar('proxyUrl', { length: 255 }),
     errorMessage: text('errorMessage'),
     resourceAllocation: json('resourceAllocation'),
+    // Hub commit of the weights the job was submitted with; null when unknown.
+    weightsRevision: text('weightsRevision'),
     createdAt: timestamp('createdAt').notNull().defaultNow(),
     updatedAt: timestamp('updatedAt').notNull().defaultNow(),
     expiresAt: timestamp('expiresAt'),

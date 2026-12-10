@@ -147,6 +147,7 @@ class ModelDeploymentInDB(ORMBaseModel):
     proxyUrl: Optional[str] = None
     errorMessage: Optional[str] = None
     resourceAllocation: Optional[Dict[str, Any]] = None
+    weightsRevision: Optional[str] = None
     expiresAt: Optional[datetime] = None
 
 

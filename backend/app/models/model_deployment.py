@@ -45,4 +45,7 @@ class ModelDeployment(Base):
     proxyUrl = Column(String, nullable=True)
     errorMessage = Column(String, nullable=True)
     resourceAllocation = Column(JSON, nullable=True)
+    # Hub commit of the weights the job was submitted with; None when unknown
+    # (weights staged by hand, or not served from the model cache or store).
+    weightsRevision = Column(String, nullable=True)
     expiresAt = Column("expiresAt", DateTime, nullable=True)

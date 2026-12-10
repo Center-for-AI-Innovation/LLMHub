@@ -738,10 +738,20 @@ def test_public_download_is_skipped_without_a_model_cache(monkeypatch):
 def test_gated_model_downloads_into_store_then_is_found(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "MODEL_STORE_ROOT", str(tmp_path))
 
-    def fake_snapshot_download(repo_id, local_dir, token, ignore_patterns):
-        assert (repo_id, token) == ("org/gated", "user-token")
+    sha = "a" * 40
+
+    class FakeHfApi:
+        def model_info(self, repo_id, token):
+            assert (repo_id, token) == ("org/gated", "user-token")
+            return SimpleNamespace(sha=sha)
+
+    def fake_snapshot_download(repo_id, local_dir, token, revision, ignore_patterns):
+        assert (repo_id, token, revision) == ("org/gated", "user-token", sha)
         Path(local_dir).mkdir(parents=True, exist_ok=True)
         (Path(local_dir) / "config.json").write_text("{}")
+
+    monkeypatch.setattr(llm_inference, "HfApi", FakeHfApi)
+    assert llm_inference.gated_model_weights_revision("Gated-7B") is None
 
     class InlineThread:
         def __init__(self, target, args, daemon):
@@ -766,6 +776,30 @@ def test_gated_model_downloads_into_store_then_is_found(monkeypatch, tmp_path):
         is False
     )
     assert llm_inference.gated_model_download_state("Gated-7B") == ("ready", None)
+    assert llm_inference.gated_model_weights_revision("Gated-7B") == sha
+
+
+def test_gated_weights_revision_is_none_for_hand_staged_weights(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "MODEL_STORE_ROOT", str(tmp_path))
+    (tmp_path / "Gated-7B").mkdir()
+    assert llm_inference.gated_model_weights_revision("Gated-7B") is None
+    (tmp_path / "Gated-7B" / ".llmhub-revision").write_text("not a sha\n")
+    assert llm_inference.gated_model_weights_revision("Gated-7B") is None
+    assert llm_inference.gated_model_weights_revision("../escape") is None
+
+
+def test_public_weights_revision_reads_the_cached_main_ref(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "MODEL_CACHE_DIR", str(tmp_path))
+    assert llm_inference.public_model_weights_revision("Qwen/Qwen3-8B") is None
+
+    refs = tmp_path / "models--Qwen--Qwen3-8B" / "refs"
+    refs.mkdir(parents=True)
+    (refs / "main").write_text("b" * 40)
+    assert llm_inference.public_model_weights_revision("Qwen/Qwen3-8B") == "b" * 40
+    assert llm_inference.public_model_weights_revision(None) is None
+
+    monkeypatch.setattr(settings, "MODEL_CACHE_DIR", None)
+    assert llm_inference.public_model_weights_revision("Qwen/Qwen3-8B") is None
 
 
 @pytest.mark.skipif(
