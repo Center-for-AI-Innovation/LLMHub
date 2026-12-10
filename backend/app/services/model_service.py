@@ -49,6 +49,25 @@ logger = get_logger("model_service")
 FIT_WARNING_KEY = "fitWarning"
 
 
+def _log_deployment_status(
+    deployment_id: UUID,
+    slurm_job_id: Optional[str],
+    status: str,
+    previous_status: Optional[str] = None,
+) -> None:
+    if status == previous_status:
+        return
+    log = logger.warning if status == "failed" else logger.info
+    log(
+        "[security] event=deployment.status_changed deployment_id=%s "
+        "slurm_job_id=%r previous_status=%r status=%r",
+        deployment_id,
+        slurm_job_id,
+        previous_status,
+        status,
+    )
+
+
 def _job_failure_message(deployment: ModelDeployment, message: str) -> str:
     """``message``, plus the launch's memory warning if it had one."""
     allocation = deployment.resourceAllocation
@@ -233,6 +252,7 @@ class ModelService:
         db.add(db_deployment)
         db.commit()
         db.refresh(db_deployment)
+        _log_deployment_status(db_deployment.id, slurm_job_id, status)
         return db_deployment
 
     def _model_availability_error(self, model_id: str) -> Optional[str]:
@@ -321,6 +341,11 @@ class ModelService:
 
         has_access, hf_err = check_model_hf_access(cached_gated, hf_repo_id, hf_token)
         if not has_access:
+            logger.warning(
+                "[security] event=deployment.model_access_denied user_id=%s model_id=%r",
+                deployment.userId,
+                model_id,
+            )
             return failed(
                 "Hugging Face model access denied or unavailable. "
                 "For gated or private models, supply a valid hf_token with Hub access. "
@@ -535,12 +560,16 @@ class ModelService:
     def _advance_downloading_deployment(
         self, db: Session, db_deployment: ModelDeployment
     ) -> None:
+        deployment_id = db_deployment.id
+
         def fail(message: str) -> None:
+            previous_status = db_deployment.status
             db_deployment.status = "failed"
             db_deployment.slurmJobId = "failed"
             db_deployment.errorMessage = message
             db_deployment.updatedAt = datetime.utcnow()
             db.commit()
+            _log_deployment_status(deployment_id, "failed", "failed", previous_status)
 
         model_id = db_deployment.modelId
         db_model = (
@@ -595,6 +624,9 @@ class ModelService:
         if not claimed:
             return None
         db.refresh(db_deployment)
+        _log_deployment_status(
+            deployment_id, NO_SLURM_JOB_YET, "launching", DOWNLOADING_STATUS
+        )
 
         params = dict(db_deployment.resourceAllocation or {})
         enable_cloudflare_tunnel = params.pop("enable_cloudflare_tunnel", False)
@@ -642,6 +674,8 @@ class ModelService:
                 slurm_job_id, cluster_username=params.get("cluster_username")
             )
             self._release_gpus(db, db_deployment.id, params)
+        else:
+            _log_deployment_status(deployment_id, slurm_job_id, "pending", "launching")
         return None
 
     def get_deployment(
@@ -735,6 +769,7 @@ class ModelService:
         # transient Slurm lookup failures that can recover shortly after launch.
         if db_deployment.status in ["shutdown", "completed"]:
             return db_deployment
+        previous_status = db_deployment.status
         if db_deployment.status == "failed":
             err = (db_deployment.errorMessage or "").lower()
             transient_failure = (
@@ -763,6 +798,13 @@ class ModelService:
             db_deployment.updatedAt = datetime.utcnow()
             db.commit()
             db.refresh(db_deployment)
+            _log_deployment_status(
+                deployment_id,
+                db_deployment.slurmJobId,
+                db_deployment.status,
+                previous_status,
+            )
+            previous_status = db_deployment.status
 
         # Get the current status from llm-inference
         result = self.llm_client.get_model_status(db_deployment.slurmJobId)
@@ -799,6 +841,12 @@ class ModelService:
                     db_deployment.updatedAt = datetime.utcnow()
                     db.commit()
                     db.refresh(db_deployment)
+                    _log_deployment_status(
+                        deployment_id,
+                        db_deployment.slurmJobId,
+                        db_deployment.status,
+                        previous_status,
+                    )
                     return db_deployment
 
             # Newly launched jobs can transiently fail status lookup while Slurm state
@@ -812,6 +860,12 @@ class ModelService:
             db_deployment.updatedAt = datetime.utcnow()
             db.commit()
             db.refresh(db_deployment)
+            _log_deployment_status(
+                deployment_id,
+                db_deployment.slurmJobId,
+                db_deployment.status,
+                previous_status,
+            )
             return db_deployment
 
         # Extract the status from the result
@@ -887,6 +941,12 @@ class ModelService:
         db_deployment.updatedAt = datetime.utcnow()
         db.commit()
         db.refresh(db_deployment)
+        _log_deployment_status(
+            deployment_id,
+            db_deployment.slurmJobId,
+            db_deployment.status,
+            previous_status,
+        )
         return db_deployment
 
     def _normalize_slurm_state(self, state: Any) -> str:
@@ -954,6 +1014,7 @@ class ModelService:
         # Skip if the deployment is already in a terminal state
         if db_deployment.status in ["shutdown", "completed"]:
             return db_deployment
+        previous_status = db_deployment.status
         # A failed row can still have a live job: vec-inf reports FAILED from a
         # line in the job's log while Slurm runs it (#101). Its job is cancelled
         # like a running one unless sacct says it has ended. A launch that never
@@ -984,6 +1045,12 @@ class ModelService:
             db_deployment.updatedAt = datetime.utcnow()
             db.commit()
             db.refresh(db_deployment)
+            _log_deployment_status(
+                deployment_id,
+                db_deployment.slurmJobId,
+                db_deployment.status,
+                previous_status,
+            )
             return db_deployment
 
         cluster_username = None
@@ -1002,6 +1069,12 @@ class ModelService:
                 deployment_id,
                 db_deployment.slurmJobId,
                 shutdown_result.get("error"),
+            )
+            logger.warning(
+                "[security] event=deployment.stop_failed deployment_id=%s "
+                "slurm_job_id=%r",
+                deployment_id,
+                db_deployment.slurmJobId,
             )
             error = shutdown_result.get("error") or "Failed to cancel Slurm job"
             # A failed row whose job had ended before sacct could say so: scancel
@@ -1023,6 +1096,12 @@ class ModelService:
         db_deployment.updatedAt = datetime.utcnow()
         db.commit()
         db.refresh(db_deployment)
+        _log_deployment_status(
+            deployment_id,
+            db_deployment.slurmJobId,
+            db_deployment.status,
+            previous_status,
+        )
 
         self._release_gpus(db, deployment_id, db_deployment.resourceAllocation)
         return db_deployment
@@ -1206,14 +1285,17 @@ class ModelService:
         # Add the extension hours
         db_deployment.expiresAt += timedelta(hours=extension_hours)
 
-        logger.info(
-            f"Extended expiration time for deployment {deployment_id} to {db_deployment.expiresAt}"
-        )
-
         # Update the deployment
         db_deployment.updatedAt = datetime.utcnow()
         db.commit()
         db.refresh(db_deployment)
+        logger.info(
+            "[security] event=deployment.expiration_extended deployment_id=%s "
+            "slurm_job_id=%r expires_at=%s",
+            deployment_id,
+            db_deployment.slurmJobId,
+            db_deployment.expiresAt,
+        )
 
         return db_deployment
 

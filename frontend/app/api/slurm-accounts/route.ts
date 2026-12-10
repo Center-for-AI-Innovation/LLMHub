@@ -1,5 +1,7 @@
 import { auth } from '@/app/(auth)/auth';
-import { clusterUsernameFromEmail } from '@/lib/cluster-username';
+import { getOauthMapfilePath } from '@/lib/auth/config';
+import { resolveClusterUsername } from '@/lib/cluster-username';
+import { getUserEppn } from '@/lib/db/queries';
 import { type NextResponse as NextResponseType } from 'next/server';
 import { NextResponse } from 'next/server';
 
@@ -20,14 +22,22 @@ export async function GET(): Promise<NextResponseType> {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const clusterUsername = clusterUsernameFromEmail(sessionUser.email);
+  const mapfilePath = getOauthMapfilePath();
+  const clusterUsername = resolveClusterUsername(
+    {
+      email: sessionUser.email,
+      eppn: mapfilePath ? await getUserEppn(sessionUser.id) : null,
+    },
+    mapfilePath,
+  );
   if (!clusterUsername) {
     return NextResponse.json(
       {
-        error:
-          'Could not determine your cluster username from the signed-in email.',
+        error: mapfilePath
+          ? 'Your identity is not mapped to a cluster account.'
+          : 'Could not determine your cluster username from the signed-in email.',
       },
-      { status: 400 },
+      { status: mapfilePath ? 403 : 400 },
     );
   }
 
