@@ -1,4 +1,5 @@
 import { auth } from '@/app/(auth)/auth';
+import { auditLog } from '@/lib/security/audit-log';
 import { getDeploymentAccessForUser } from '../deployment-access-control';
 import { NextResponse } from 'next/server';
 
@@ -85,6 +86,7 @@ export async function DELETE(
     const userEmail = sessionUser?.email ?? undefined;
 
     if (!userId) {
+      auditLog('warn', 'deployment.stop_denied', { reason: 'no_session' });
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -96,6 +98,11 @@ export async function DELETE(
     }
 
     if (!access.isOwner) {
+      auditLog('warn', 'deployment.stop_denied', {
+        user_id: userId,
+        deployment_id: deploymentId,
+        reason: 'not_owner',
+      });
       return NextResponse.json(
         { error: 'Only the deployment owner can stop this deployment.' },
         { status: 403 },
@@ -115,6 +122,11 @@ export async function DELETE(
     );
 
     if (!response.ok) {
+      auditLog('warn', 'deployment.stop_rejected', {
+        user_id: userId,
+        deployment_id: deploymentId,
+        status: response.status,
+      });
       const errorText = await response.text().catch(() => '');
       return NextResponse.json(
         {
@@ -127,6 +139,11 @@ export async function DELETE(
     }
 
     const data = await response.json().catch(() => null);
+    auditLog('info', 'deployment.stop_response', {
+      user_id: userId,
+      deployment_id: deploymentId,
+      deployment_status: typeof data?.status === 'string' ? data.status : null,
+    });
     return NextResponse.json(data ?? { success: true });
   } catch (error) {
     console.error('Error stopping model deployment:', error);

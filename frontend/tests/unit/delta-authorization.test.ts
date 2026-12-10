@@ -139,6 +139,7 @@ async function signIn(eppn?: string, email = 'mail@example.org') {
 
 describe('CILogon mapfile authorization', () => {
   it('authorizes first-time sign-in by ePPN and stores it on the user', async () => {
+    const audit = vi.spyOn(console, 'info').mockImplementation(() => {});
     const response = await signIn(allowedEppn);
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe(appURL);
@@ -146,6 +147,50 @@ describe('CILogon mapfile authorization', () => {
       { email: 'mail@example.org', eppn: allowedEppn },
     ]);
     expect(database.session).toHaveLength(1);
+    const userId = database.user[0].id;
+    const sessionId = database.session[0].id;
+    expect(audit).toHaveBeenCalledWith(
+      expect.stringContaining(
+        JSON.stringify({
+          event: 'auth.mapfile_allowed',
+          user_id: userId,
+          subject,
+          eppn: allowedEppn,
+        }).slice(1),
+      ),
+    );
+    expect(audit).toHaveBeenCalledWith(
+      expect.stringContaining(
+        JSON.stringify({
+          event: 'auth.session_created',
+          user_id: userId,
+          session_id: sessionId,
+          provider: 'cilogon',
+        }).slice(1),
+      ),
+    );
+
+    const cookie = response.headers
+      .getSetCookie()
+      .find((value) => value.startsWith('better-auth.session_token='));
+    expect(cookie).toBeDefined();
+    const logout = await auth.handler(
+      new Request(`${appURL}/api/auth/sign-out`, {
+        method: 'POST',
+        headers: { Cookie: cookie!.split(';')[0], Origin: appURL },
+      }),
+    );
+    expect(logout.status).toBe(200);
+    expect(audit).toHaveBeenCalledWith(
+      expect.stringContaining(
+        JSON.stringify({
+          event: 'auth.session_ended',
+          user_id: userId,
+          session_id: sessionId,
+          reason: 'sign_out',
+        }).slice(1),
+      ),
+    );
   });
 
   it('redirects a first-time refusal even when the email appears in the mapfile', async () => {
@@ -158,12 +203,20 @@ describe('CILogon mapfile authorization', () => {
     expect(database.user).toHaveLength(0);
     expect(database.session).toHaveLength(0);
     expect(audit).toHaveBeenCalledWith(
-      '[security] CILogon authentication succeeded and mapfile authorization was denied',
-      {
-        subject,
-        eppn: 'unlisted@ncsa.example',
-        reason: 'mapfile_check_failed',
-      },
+      expect.stringContaining(
+        JSON.stringify({
+          event: 'auth.mapfile_denied',
+          authenticated: true,
+          subject,
+          eppn: 'unlisted@ncsa.example',
+          reason: 'mapfile_check_failed',
+        }).slice(1),
+      ),
+    );
+    expect(audit).toHaveBeenCalledWith(
+      expect.stringContaining(
+        '"event":"auth.sign_in_failed","provider":"cilogon","status":302',
+      ),
     );
   });
 
@@ -177,8 +230,16 @@ describe('CILogon mapfile authorization', () => {
     expect(redirect.searchParams.get('error')).toBe('access_denied');
     expect(database.session).toHaveLength(1);
     expect(audit).toHaveBeenCalledWith(
-      '[security] CILogon authentication succeeded and mapfile authorization was denied',
-      { subject, eppn: null, reason: 'missing_eppn' },
+      expect.stringContaining(
+        JSON.stringify({
+          event: 'auth.mapfile_denied',
+          authenticated: true,
+          user_id: database.user[0].id,
+          subject,
+          eppn: null,
+          reason: 'missing_eppn',
+        }).slice(1),
+      ),
     );
   });
 

@@ -2,6 +2,7 @@ import { APIError } from 'better-auth';
 
 import { getOauthMapfilePath } from '@/lib/auth/config';
 import { isEppnAuthorizedByOauthMapfile } from '@/lib/auth/oauth-mapfile';
+import { auditLog } from '@/lib/security/audit-log';
 
 export const DELTA_UNAUTHORIZED_MESSAGE =
   'Your identity is not authorized to use LLM Hub on this cluster.';
@@ -55,6 +56,7 @@ export function assertDeltaAuthorized(
   identity: CilogonIdentity | undefined,
   ctx: AuthHookContext,
   hook: DeltaAuthorizationHook,
+  userId?: string,
 ) {
   const mapfilePath = getOauthMapfilePath();
   if (!mapfilePath) {
@@ -63,19 +65,23 @@ export function assertDeltaAuthorized(
 
   const eppn = identity?.eppn;
   if (isEppnAuthorizedByOauthMapfile(eppn, mapfilePath)) {
+    if (hook === 'session' && identity) {
+      auditLog('info', 'auth.mapfile_allowed', {
+        user_id: userId,
+        subject: identity.subject,
+        eppn: identity.eppn,
+      });
+    }
     return;
   }
 
-  if (identity) {
-    console.warn(
-      '[security] CILogon authentication succeeded and mapfile authorization was denied',
-      {
-        subject: identity.subject,
-        eppn,
-        reason: eppn ? 'mapfile_check_failed' : 'missing_eppn',
-      },
-    );
-  }
+  auditLog('warn', 'auth.mapfile_denied', {
+    authenticated: Boolean(identity),
+    user_id: userId,
+    subject: identity?.subject,
+    eppn: eppn ?? null,
+    reason: eppn ? 'mapfile_check_failed' : 'missing_eppn',
+  });
 
   if (ctx && isOAuthCallbackPath(ctx.path)) {
     if (hook === 'user') {
