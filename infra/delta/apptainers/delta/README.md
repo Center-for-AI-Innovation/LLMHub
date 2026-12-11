@@ -25,8 +25,8 @@ sbatch build-vllm-slingshot.sbatch /work/nvme/<allocation>/$USER/vllm-v0.19.1-sl
 The output path is required — the image is ~9 GB and belongs on scratch
 (`/work/nvme`), not in this checkout or on a quota-bearing `/projects` tree.
 `/work` is one filesystem on Delta and DeltaAI, so give each cluster's image a
-distinct name. CPU
-partition, 16 cores; the validated image took 8 min 38 s end to end (job 21500064).
+distinct name. It runs on the CPU partition with 16 cores. Compiling the plugin
+in `%post` included, build job 25186408 took 9 min 13 s.
 
 Do **not** run `apptainer build` on the `.def` directly. `%setup` needs
 `VLLM_RECIPE_DIR`, which the sbatch exports, and refuses to run without it.
