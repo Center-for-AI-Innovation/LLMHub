@@ -62,8 +62,8 @@ later, not at v0.19.1.
 Everything here was measured on DeltaAI 2026-09-17; the node facts come from
 job **3166459** on `gh059`.
 
-- **The plugin is built from source, `--without-mpi`.** Delta vendors a
-  prebuilt plugin that links CUDA statically and needs six libraries. DeltaAI
+- **The plugin is built from source, `--without-mpi`.** Delta builds 1.16.3
+  from upstream's release tarball, with CUDA linked statically. DeltaAI
   *has* a prebuilt aarch64 plugin — `/sw/user/nccl/aws-ofi-nccl-1.18.0-lf2.3.1-cu12.9`,
   built against this exact libfabric and CUDA 12.9 — but its `DT_NEEDED` pulls
   in the whole Cray PE stack (`libsci_gnu_mpi`, `libsci_gnu`, `libmpi_gnu_123`,

@@ -159,9 +159,10 @@ From: vllm/vllm-openai:v0.28.0
     #   which the cross-cluster porting note records as benign, and at runtime
     #   it is. At LINK time `ld` refuses outright, so the in-container plugin
     #   build fails with 12 undefined references and configure reports only
-    #   "could not find a working Libfabric install". Delta never hits this
-    #   because it ships a PREBUILT plugin and compiles nothing in-image.
-    #   Build job 3167221 is the measurement.
+    #   "could not find a working Libfabric install". Build job 3167221 is
+    #   the measurement. Delta's recipe compiles in-image too and makes the
+    #   same exemption: its host libcxi carries the same 12 references, and
+    #   Ubuntu 22.04's libnl-3 has no symbol versions either.
     #
     # Keeping the host copy is necessary but NOT sufficient: the shim dir is
     # searched last, so ld still prefers the container's copy. The companion

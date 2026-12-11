@@ -14,7 +14,6 @@ image is a different recipe: `../deltaai/`.
 |---|---|
 | `vllm-v0.19.1-slingshot.def` | the recipe |
 | `build-vllm-slingshot.sbatch` | the only supported way to build it |
-| `vendor/aws-ofi-nccl/` | pre-built NCCL network plugin, its provenance and license |
 
 ## Build
 
@@ -40,13 +39,24 @@ Do **not** run `apptainer build` on the `.def` directly. `%setup` needs
   (exit 139) on a tree this size. It is not memory: it died at 150 GB allocated
   and 35 GB used. The sbatch falls back to calling `mksquashfs` directly and
   assembling the SIF by hand if the preferred path fails.
-- **A pre-built plugin, not a `%post` compile.** It links the CUDA runtime
-  statically, so it does not care about the container's CUDA version, and it
-  keeps `%post` trivial — `%post` itself runs under proot here.
+- **The NCCL plugin is compiled in `%post`**, as in the DeltaAI recipe and
+  NCSA's NGC images. It is aws-ofi-nccl 1.16.3, built from upstream's release
+  tarball and pinned by sha256. 1.16.3 is the version of the prebuilt binary this
+  recipe used to ship. Like that binary, the plugin links the CUDA runtime
+  statically. `%post` runs under apptainer's fakeroot here, as it does on
+  DeltaAI. Packing is the only step that uses proot.
+  - **The link needs the host's `libnl-3`.** `libcxi.so.1` asks for symbol
+    version `libnl_3`, and the image's `libnl-3` defines none. The host copy is
+    kept for the link only, then deleted, so it never reaches run time.
+  - **Two run-time differences from the prebuilt binary.** The plugin now loads
+    the image's `libhwloc` (Ubuntu's), not the host's. It is built by the
+    image's GCC 11 against CUDA 12.9's static runtime; the prebuilt was built
+    with RHEL's GCC 13.
 - **Host libraries are injected, then pruned against the image.** `%files`
-  stages everything `ldd` reports for the plugin; `%post` keeps only the ~6 the
-  image lacks. Keeping the rest would put Delta's OpenSSL 3.2.2 ahead of the
-  image's 3.0.2 and break Python's TLS, i.e. HuggingFace downloads.
+  stages the host libraries that `libfabric` and the plugin need. `%post` keeps
+  only the ones the image lacks. Keeping the rest would put Delta's OpenSSL
+  3.2.2 ahead of the image's 3.0.2, and break Python's TLS, i.e. HuggingFace
+  downloads.
 - **Cray libfabric 2.3.1 is copied from the host.** CXI is compiled *into*
   `libfabric.so.1` on Delta (it imports from `libcxi.so.1`), so there is no
   `FI_PROVIDER_PATH`, and `libcxi.so.1` is a hard requirement.
@@ -57,8 +67,14 @@ Do **not** run `apptainer build` on the `.def` directly. `%setup` needs
   sets `FI_CXI_RDZV_THRESHOLD=8192` and `FI_CXI_RDZV_GET_MIN=0` ("the pair"),
   which stop silent corruption of cross-node `all_reduce` on DeltaAI (job
   3533388); Delta measured clean without it, so here it is defence in depth,
-  kept the same on both clusters. `FI_LOG_LEVEL=warn` is gone because vec-inf
-  reads libfabric's warnings as a failure. The build checks both in the image.
+  kept the same on both clusters. It also sets `FI_CXI_DISABLE_HOST_REGISTER=1`
+  and `FI_MR_CACHE_MONITOR=userfaultfd`:
+  - NCSA's Delta `aws-ofi-nccl` module has set both since 2026-09-29, after a
+    multi-node FSDP2 job deadlocked without them (SUP-30043).
+  - The DeltaAI image sets them too.
+
+  `FI_LOG_LEVEL=warn` is gone because vec-inf reads libfabric's warnings as a
+  failure. The build checks all of this in the image.
 
 ## Validate before promoting
 
@@ -76,6 +92,10 @@ image's sha256 beside it.
 
 ## Rebuild note
 
-The base is a pinned tag, but `%post` installs `ray[default,cgraph]==2.58.0`
-from PyPI and the staged host libraries follow Delta's OS image. A rebuild is a
-new artifact: validate it as one.
+The base is a pinned tag and the plugin's source a pinned tarball. But other
+inputs still float:
+- `%post` installs `ray[default,cgraph]==2.58.0` from PyPI.
+- It installs `libhwloc-dev` from Ubuntu's archive, unpinned.
+- The staged host libraries follow Delta's OS image.
+
+So a rebuild is a new artifact: validate it as one.

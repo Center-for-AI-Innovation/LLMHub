@@ -55,14 +55,17 @@
 # forces root/root; a direct mksquashfs preserves dadams:grp_202, which would
 # make the image unusable.
 #
-# %post still runs under proot (it is the unprivileged-unpack path), which is
-# why the shim uses a PRE-BUILT aws-ofi-nccl rather than compiling one.
+# %post runs under apptainer's fakeroot command in a root-mapped namespace
+# (no /etc/subuid entry: "trying root-mapped namespace" in build 22140967's
+# log), and it compiles aws-ofi-nccl from source there, as the DeltaAI recipe
+# does. Packing is the step that uses proot.
 #
 # Other Delta-specific choices:
 #   * No --fakeroot: no subuid/subgid mapping for ordinary users.
-#   * No --nv: %post only makes symlinks and runs ldd. No GPU needed, so this
-#     stays on the cpu partition. (DeltaAI's build.sbatch uses --nv because it
-#     compiles there; do not copy that flag over.)
+#   * No --nv: the plugin compiles against the CUDA headers and the static
+#     CUDA runtime inside the image, and needs no GPU or driver. So this stays
+#     on the cpu partition. (DeltaAI's build.sbatch uses --nv; do not copy
+#     that flag over.)
 #   * No `module load apptainer` -- it is /usr/bin/apptainer on Delta.
 #   * Scratch on /tmp: node-local NVMe on Delta cn nodes. Do NOT move to
 #     /var/tmp -- on stateless compute nodes it can be tmpfs, whose pages are
@@ -113,16 +116,19 @@ echo "output:  ${OUT_SIF}"
 echo "comp:    ${COMP}"
 echo "started: $(date -Is)"
 [ -f "$DEF" ] || { echo "FATAL: def not found: $DEF (submit from infra/delta/apptainers/delta, or set VLLM_DEF)"; exit 1; }
-# %setup reads the plugin and ships the recipe from here. Check now, not
-# twenty minutes into the rootfs unpack.
+# %setup ships the recipe from here and copies libfabric's library and
+# headers from the host. Check now, not twenty minutes into the rootfs unpack.
 export VLLM_RECIPE_DIR="$(cd "$(dirname "$DEF")" && pwd)"
 # %setup ships THIS def into the image (whatever VLLM_DEF named), not a fixed name.
 export VLLM_DEF_NAME="$(basename "$DEF")"
-for _need in vendor/aws-ofi-nccl/lib/libnccl-net-ofi.so vendor/aws-ofi-nccl/PROVENANCE.md vendor/aws-ofi-nccl/LICENSE vendor/aws-ofi-nccl/NOTICE; do
-    [ -f "${VLLM_RECIPE_DIR}/${_need}" ] || { echo "FATAL: missing ${VLLM_RECIPE_DIR}/${_need}"; exit 1; }
+for _need in /opt/cray/libfabric/2.3.1/lib64/libfabric.so.1 /opt/cray/libfabric/2.3.1/include/rdma/fabric.h; do
+    [ -f "$_need" ] || { echo "FATAL: missing ${_need} on $(hostname) -- %setup copies it into the image"; exit 1; }
 done
+# The plugin version the def builds, read from the def so the two cannot disagree.
+PLUGIN_VERSION=$(sed -n 's/^[[:space:]]*AWS_OFI_NCCL_VERSION=\([0-9.]*\)$/\1/p' "$DEF")
+[ -n "$PLUGIN_VERSION" ] || { echo "FATAL: no AWS_OFI_NCCL_VERSION= line in ${DEF}"; exit 1; }
 echo "recipe:  ${VLLM_RECIPE_DIR}"
-echo "plugin:  $(sha256sum "${VLLM_RECIPE_DIR}/vendor/aws-ofi-nccl/lib/libnccl-net-ofi.so" | cut -c1-16)..."
+echo "plugin:  aws-ofi-nccl ${PLUGIN_VERSION}, compiled in %post from the sha256-pinned release tarball"
 echo
 
 # mktemp -d: a fresh 0700 directory owned by this user. Delta's /tmp is shared
@@ -317,14 +323,32 @@ fi
 
 # The image's own environment: the pair must be set, FI_LOG_LEVEL must not be
 # (see %environment in the def). --containall, as vec-inf runs the image.
-echo "-- fabric env (the pair set, FI_LOG_LEVEL unset):"
+echo "-- fabric env (the pair and the deadlock pair set, FI_LOG_LEVEL unset):"
 _env=$(apptainer exec --containall "$STAGE_SIF" env 2>&1 || true)
-grep -E '^FI_(CXI_RDZV_THRESHOLD|CXI_RDZV_GET_MIN|LOG_LEVEL)=' <<< "$_env" | sed 's/^/   /' || true
+grep -E '^FI_(CXI_RDZV_THRESHOLD|CXI_RDZV_GET_MIN|CXI_DISABLE_HOST_REGISTER|MR_CACHE_MONITOR|LOG_LEVEL)=' <<< "$_env" | sed 's/^/   /' || true
 if grep -qx 'FI_CXI_RDZV_THRESHOLD=8192' <<< "$_env" && grep -qx 'FI_CXI_RDZV_GET_MIN=0' <<< "$_env" \
+        && grep -qx 'FI_CXI_DISABLE_HOST_REGISTER=1' <<< "$_env" \
+        && grep -qx 'FI_MR_CACHE_MONITOR=userfaultfd' <<< "$_env" \
         && ! grep -q '^FI_LOG_LEVEL=' <<< "$_env"; then
     echo "   OK"
 else
-    echo "   FAIL: the image's environment does not carry the pair, or still sets FI_LOG_LEVEL"
+    echo "   FAIL: the image's environment lacks the pair or the deadlock pair, or still sets FI_LOG_LEVEL"
+    FAILS=$((FAILS + 1))
+fi
+
+# The plugin is compiled in %post: check the image carries the version the def
+# pins, and the LICENSE and NOTICE that Apache-2.0 requires alongside it.
+echo "-- plugin version and license:"
+_ver=$(apptainer exec "$STAGE_SIF" strings /opt/aws-ofi-nccl/lib/libnccl-net-ofi.so 2>&1 \
+       | grep -m1 'Initializing aws-ofi-nccl' || true)
+echo "   ${_ver:-<no version string>}"
+grep -q "aws-ofi-nccl ${PLUGIN_VERSION}\$" <<< "$_ver" \
+    || { echo "   FAIL: the plugin is not aws-ofi-nccl ${PLUGIN_VERSION}"; FAILS=$((FAILS + 1)); }
+if apptainer exec "$STAGE_SIF" test -s /opt/aws-ofi-nccl/share/doc/aws-ofi-nccl/LICENSE \
+   && apptainer exec "$STAGE_SIF" test -s /opt/aws-ofi-nccl/share/doc/aws-ofi-nccl/NOTICE; then
+    echo "   LICENSE and NOTICE at /opt/aws-ofi-nccl/share/doc/aws-ofi-nccl/"
+else
+    echo "   FAIL: LICENSE or NOTICE missing from /opt/aws-ofi-nccl/share/doc/aws-ofi-nccl/"
     FAILS=$((FAILS + 1))
 fi
 
