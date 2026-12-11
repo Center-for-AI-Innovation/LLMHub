@@ -475,10 +475,8 @@ render_vec_inf_config() {
         mkdir -p "$LLMHUB_SHARED_WORK_ROOT" && chmod 0755 "$LLMHUB_SHARED_WORK_ROOT" \
             || warn "could not prepare ${LLMHUB_SHARED_WORK_ROOT}"
     fi
-    mkdir -p "$LLMHUB_TORCH_CACHE" 2>/dev/null || true
-    [ -w "$LLMHUB_TORCH_CACHE" ] || warn "torch-inductor cache ${LLMHUB_TORCH_CACHE} is not writable by ${ME} — vLLM's compile step will fail"
     local LLMHUB_VLLM_SIF_EFFECTIVE; LLMHUB_VLLM_SIF_EFFECTIVE="$(shared_image)"
-    export LLMHUB_VLLM_SIF_EFFECTIVE LLMHUB_HF_CACHE LLMHUB_TORCH_CACHE LLMHUB_MODEL_WEIGHTS_PARENT_DIR \
+    export LLMHUB_VLLM_SIF_EFFECTIVE LLMHUB_HF_CACHE LLMHUB_MODEL_WEIGHTS_PARENT_DIR \
            LLMHUB_LAUNCH_PARTITION LLMHUB_LAUNCH_RESOURCE_TYPE LLMHUB_LAUNCH_TIME LLMHUB_SLURM_ACCOUNT LLMHUB_VEC_INF_LOG_DIR \
            LLMHUB_CONTAINER_LOAD_CMD LLMHUB_MODELS_OVERRIDE
     export LLMHUB_MODELS_YAML="${VIC}/models.yaml"
@@ -542,7 +540,6 @@ render_backend_env() {
         emit VEC_INF_IMPERSONATE_PYTHON "$SHIM_PY"
         emit VEC_INF_ACCOUNTS_SCRIPT "$LLMHUB_ACCOUNTS_SCRIPT"
         emit MODEL_CACHE_DIR "$LLMHUB_HF_CACHE"
-        emit COMPILE_CACHE_DIR "$LLMHUB_TORCH_CACHE"
         emit MODEL_STORE_ROOT "$LLMHUB_MODEL_STORE_ROOT"
         emit SYNC_INTERVAL "$LLMHUB_SYNC_INTERVAL"
         emit EXPIRY_CHECK_INTERVAL "$LLMHUB_EXPIRY_CHECK_INTERVAL"
@@ -917,8 +914,11 @@ cmd_preflight() {
     else info "direct — jobs run as ${ME}"; fi
     step "Inference image and caches"
     [ -d "$LLMHUB_HF_CACHE" ] && ok "HF cache ${LLMHUB_HF_CACHE} ($(ls "$LLMHUB_HF_CACHE" 2>/dev/null | grep -c '^models--') models)" || bad "HF cache ${LLMHUB_HF_CACHE} missing"
-    if [ -d "$LLMHUB_TORCH_CACHE" ]; then [ -w "$LLMHUB_TORCH_CACHE" ] && ok "torch-inductor cache ${LLMHUB_TORCH_CACHE} writable" || bad "torch-inductor cache ${LLMHUB_TORCH_CACHE} NOT writable by ${ME} (ACL: only the service accounts) — vLLM's compile step writes there"
-    else info "torch-inductor cache ${LLMHUB_TORCH_CACHE} will be created by deploy"; fi
+    case ",${LLMHUB_VEC_INF_ENV}," in
+        *',TORCHINDUCTOR_CACHE_DIR=$HOME/'*) ok "torch-inductor cache per user (TORCHINDUCTOR_CACHE_DIR under \$HOME)" ;;
+        *',TORCHINDUCTOR_CACHE_DIR='*) bad "LLMHUB_VEC_INF_ENV sets TORCHINDUCTOR_CACHE_DIR outside \$HOME — nothing is bound there any more, so vLLM 0.19's compile step fails (a local.env override from before the per-user cache?)" ;;
+        *) warn "LLMHUB_VEC_INF_ENV sets no TORCHINDUCTOR_CACHE_DIR — vLLM 0.19 writes Inductor's cache under the compute node's /tmp, so it is neither kept nor per user" ;;
+    esac
     if [ -r "$LLMHUB_VLLM_SIF" ]; then
         local age=$(( ( $(date +%s) - $(stat -c %Y "$LLMHUB_VLLM_SIF") ) / 86400 ))
         [ "$age" -le 180 ] && ok "${LLMHUB_VLLM_SIF} (${age} d old)" || warn "${LLMHUB_VLLM_SIF} is ${age} d old — see README, vLLM image"
