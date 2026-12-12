@@ -1,0 +1,411 @@
+Bootstrap: docker
+From: vllm/vllm-openai:v0.19.1
+
+# =============================================================================
+# vLLM v0.19.1 + Slingshot 11 NCCL integration for NCSA Delta (x86_64)
+#
+# Delta counterpart to DeltaAI's vllm_25.12.post1-py3-slingshot.def. It is NOT
+# a port of that file -- three things differ and each is load-bearing. See
+# README.md in this directory for the full rationale.
+#
+#   1. The plugin is compiled in %post, as DeltaAI's recipe and NCSA's NGC
+#      images do it, but at 1.16.3 from upstream's release tarball, pinned by
+#      sha256 (see AWS_OFI_NCCL_* in %post). 1.16.3 is the version of the
+#      prebuilt binary this recipe used to copy in, which the deployed Delta
+#      image still carries; configure links cudart statically by default, as
+#      that binary did. %post runs under apptainer's fakeroot command in a
+#      root-mapped namespace here (no /etc/subuid entry; build 22140967's
+#      log), the same mode DeltaAI's recipe compiles under.
+#      The link needs DeltaAI's libnl-3 fix. The host's libcxi.so.1 asks for
+#      symbol version `libnl_3`, and this image's libnl-3.so.200 defines no
+#      symbol versions (readelf -V, 2026-12-11), so `ld` refuses. The host's
+#      libnl-3 is kept for the link only, then removed.
+#      What the plugin loads at run time does change in two ways: it uses the
+#      image's libhwloc (Ubuntu's) instead of the host's, and it is built by
+#      the image's GCC 11 against CUDA 12.9's static runtime (the prebuilt
+#      binary was built with RHEL's GCC 13).
+#
+#   2. %files is RHEL 9.6, not SLES 15 SP6. The DeltaAI list names
+#      libldap_r-2.4.so.2 and liblber-2.4.so.2, which DO NOT EXIST on Delta
+#      (they are libldap.so.2 / liblber.so.2 here). An apptainer %files entry
+#      naming a missing host file fails the build. This list was generated
+#      from ldd of the host-built plugin, not translated by hand.
+#
+#   3. libc / libm / libstdc++ / libgcc_s are deliberately EXCLUDED even
+#      though ldd lists them. Copying a RHEL 9 glibc over an Ubuntu-based
+#      container's own toolchain breaks the image. libhwloc, libevent and
+#      libcrypt are staged as well: the prune keeps each only if the image
+#      lacks it. %post installs the image's own libhwloc first, so the host
+#      copy is dropped, and fails the build if it was not.
+#
+# Host libraries land in /opt/cray-shim/lib, and the prune keeps only those
+# the image lacks. That is what keeps a host library from shadowing one of the
+# image's: %environment puts /opt/cray-shim/lib in LD_LIBRARY_PATH, which the
+# loader searches before its cache, so registering the dir LAST in the cache
+# would not be enough on its own.
+#
+# Build:  cd infra/delta/apptainers/delta && sbatch build-vllm-slingshot.sbatch <out.sif>
+#         Do not run `apptainer build` on this file directly: %setup needs
+#         VLLM_RECIPE_DIR, which the sbatch exports, and a one-shot build
+#         SIGSEGVs in mksquashfs on Delta (see README.md).
+# =============================================================================
+
+%setup
+    set -eu
+    # %setup runs on the build host, with the build's environment and working
+    # directory -- it has no idea where this file lives. build-vllm-slingshot.sbatch
+    # exports the recipe directory; without it, stop here rather than build an
+    # image that is silently missing its plugin or its recipe.
+    : "${VLLM_RECIPE_DIR:?VLLM_RECIPE_DIR is unset -- build with build-vllm-slingshot.sbatch, not apptainer build directly}"
+
+    # --- aws-ofi-nccl is compiled in %post; start from an empty prefix --------
+    rm -rf "${APPTAINER_ROOTFS}/opt/aws-ofi-nccl"
+
+    # --- ship the recipe INSIDE the image ------------------------------------
+    # The SIF's own Def.FILE descriptor is NOT the recipe. This is a two-step
+    # build, so step 2's source is the sandbox and apptainer records exactly
+    # that -- a 66-byte stub reading "bootstrap: localimage / from: /tmp/...",
+    # naming a scratch path that no longer exists. `apptainer inspect
+    # --deffile` therefore SUCCEEDS and tells you nothing, which is worse than
+    # failing. True for both pack paths; it is a property of the two-step, not
+    # of how the squashfs is made.
+    # No `|| true`: this copy used to be allowed to fail, and when its
+    # hardcoded source path disappeared the image would have shipped with no
+    # recipe and no error.
+    # VLLM_DEF_NAME is the def actually being built (the sbatch sets it from
+    # VLLM_DEF), so the shipped copy is never a different file of a fixed name.
+    : "${VLLM_DEF_NAME:?VLLM_DEF_NAME is unset -- build with build-vllm-slingshot.sbatch, not apptainer build directly}"
+    mkdir -p "${APPTAINER_ROOTFS}/opt/cray-shim/recipe"
+    cp -v --no-preserve=ownership,mode,timestamps \
+        "${VLLM_RECIPE_DIR}/${VLLM_DEF_NAME}" \
+        "${APPTAINER_ROOTFS}/opt/cray-shim/recipe/"
+
+    # --- Cray libfabric 2.3.1 incl. the CXI provider, lib AND headers ---
+    # Isolated dir, NOT /usr/lib64. See the shadowing note in %post.
+    # Headers are needed because the plugin is compiled in %post, against this
+    # exact libfabric.
+    # cp -a is wrong here: it preserves host UIDs that do not exist in-image.
+    [ -f /opt/cray/libfabric/2.3.1/include/rdma/fabric.h ] \
+        || { echo "FATAL: /opt/cray/libfabric/2.3.1/include has no rdma/fabric.h on this build host"; exit 1; }
+    mkdir -p "${APPTAINER_ROOTFS}/opt/cray-shim/lib" \
+             "${APPTAINER_ROOTFS}/opt/cray-shim/include" \
+             "${APPTAINER_ROOTFS}/opt/cray-shim/staging"
+    cp -v --no-preserve=ownership,mode,timestamps \
+        /opt/cray/libfabric/2.3.1/lib64/libfabric.so* \
+        "${APPTAINER_ROOTFS}/opt/cray-shim/lib/"
+    cp -r --no-preserve=ownership,mode,timestamps \
+        /opt/cray/libfabric/2.3.1/include/. \
+        "${APPTAINER_ROOTFS}/opt/cray-shim/include/"
+
+%files
+    /lib64/libatomic.so.1   /opt/cray-shim/staging/libatomic.so.1
+    /lib64/libbrotlicommon.so.1   /opt/cray-shim/staging/libbrotlicommon.so.1
+    /lib64/libbrotlidec.so.1   /opt/cray-shim/staging/libbrotlidec.so.1
+    /lib64/libcom_err.so.2   /opt/cray-shim/staging/libcom_err.so.2
+    /lib64/libcrypt.so.2   /opt/cray-shim/staging/libcrypt.so.2
+    /lib64/libcrypto.so.3   /opt/cray-shim/staging/libcrypto.so.3
+    /lib64/libcurl.so.4   /opt/cray-shim/staging/libcurl.so.4
+    /lib64/libcxi.so.1   /opt/cray-shim/staging/libcxi.so.1
+    /lib64/libevent-2.1.so.7   /opt/cray-shim/staging/libevent-2.1.so.7
+    /lib64/libgssapi_krb5.so.2   /opt/cray-shim/staging/libgssapi_krb5.so.2
+    /lib64/libhwloc.so.15   /opt/cray-shim/staging/libhwloc.so.15
+    /lib64/libidn2.so.0   /opt/cray-shim/staging/libidn2.so.0
+    /lib64/libjson-c.so.5   /opt/cray-shim/staging/libjson-c.so.5
+    /lib64/libk5crypto.so.3   /opt/cray-shim/staging/libk5crypto.so.3
+    /lib64/libkeyutils.so.1   /opt/cray-shim/staging/libkeyutils.so.1
+    /lib64/libkrb5.so.3   /opt/cray-shim/staging/libkrb5.so.3
+    /lib64/libkrb5support.so.0   /opt/cray-shim/staging/libkrb5support.so.0
+    /lib64/liblber.so.2   /opt/cray-shim/staging/liblber.so.2
+    /lib64/libldap.so.2   /opt/cray-shim/staging/libldap.so.2
+    /lib64/libnghttp2.so.14   /opt/cray-shim/staging/libnghttp2.so.14
+    /lib64/libnl-3.so.200   /opt/cray-shim/staging/libnl-3.so.200
+    /lib64/libpcre2-8.so.0   /opt/cray-shim/staging/libpcre2-8.so.0
+    /lib64/libpsl.so.5   /opt/cray-shim/staging/libpsl.so.5
+    /lib64/libresolv.so.2   /opt/cray-shim/staging/libresolv.so.2
+    /lib64/libsasl2.so.3   /opt/cray-shim/staging/libsasl2.so.3
+    /lib64/libselinux.so.1   /opt/cray-shim/staging/libselinux.so.1
+    /lib64/libssh.so.4   /opt/cray-shim/staging/libssh.so.4
+    /lib64/libssl.so.3   /opt/cray-shim/staging/libssl.so.3
+    /lib64/libunistring.so.2   /opt/cray-shim/staging/libunistring.so.2
+    /lib64/libz.so.1   /opt/cray-shim/staging/libz.so.1
+
+%post
+    set -e
+
+    # --- 0. the image's own hwloc, installed BEFORE the prune -----------------
+    # The plugin needs libhwloc.so.15. It is compiled against this image's
+    # hwloc headers below, so it must load this image's library too. Installing
+    # it first lets the prune drop the host copy that %files staged.
+    # Unpinned, like any apt package: a rebuild is a new artifact.
+    echo "=== installing libhwloc-dev for the plugin build ==="
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libhwloc-dev
+    rm -rf /var/lib/apt/lists/*
+    # The prune reads the loader cache: refresh it here rather than rely on
+    # dpkg's trigger having run under fakeroot.
+    ldconfig
+
+    # --- 1. Keep ONLY the host libraries the container genuinely lacks -------
+    # Measured on the vLLM base: of the 30 libraries ldd reported for the
+    # prebuilt plugin, only ~6 were actually missing (libcxi, libhwloc,
+    # libsasl2, libldap, liblber -- plus libfabric, injected separately). The
+    # container already ships the other ~25, INCLUDING libssl/libcrypto.
+    #
+    # Keeping the host copies would be actively harmful. Delta is OpenSSL
+    # 3.2.2 and this base is 3.0.2 -- same SONAME, two minor versions apart.
+    # Anything that put the host copy ahead of the container's (an
+    # LD_LIBRARY_PATH entry, or /usr/lib64 in ld.so.conf) would swap OpenSSL
+    # out from under Python for the whole image, and vLLM pulls models from
+    # HuggingFace over HTTPS. This is a known trap: see the mpi-poc build
+    # iteration table, where registering /usr/lib64 broke Python SSL and
+    # un-registering it broke libfabric.
+    #
+    # The pruning is done HERE rather than by trimming %files because the
+    # gap set depends on the base image and must be recomputed, not assumed.
+    #
+    # One exemption, the one DeltaAI's recipe also makes. libnl-3.so.200 is in
+    # the image, but the host's libcxi.so.1 references 12 of its symbols at
+    # version `libnl_3`, and Ubuntu builds libnl-3 with no symbol versions
+    # (readelf -V, 2026-12-11). At run time the loader falls back to
+    # unversioned lookup and the image's copy serves libcxi, as it always has
+    # in this image. At LINK time `ld` refuses: the plugin build fails with 12
+    # undefined `@libnl_3` references (DeltaAI build 3167221). So the host
+    # copy goes to a link-only directory, which the build hands to `ld` with
+    # -rpath-link and then deletes, so the host libnl-3 never reaches run time.
+    LINK_ONLY_FROM_HOST="libnl-3.so.200"
+    echo "=== pruning staged host libs against what the container provides ==="
+    # An empty or unreadable ldconfig cache would make every staged host lib a
+    # "GAP" and keep all of them -- host OpenSSL 3.2.2 and libresolv included,
+    # ahead of the container's. The v0.19.1 base lists ~400 entries.
+    _ncache=$(ldconfig -p 2>/dev/null | wc -l)
+    [ "$_ncache" -gt 100 ] || { echo "FATAL: ldconfig -p lists only ${_ncache} entries -- refusing to prune against it"; exit 1; }
+    for f in /opt/cray-shim/staging/*; do
+        [ -e "$f" ] || continue
+        soname=$(basename "$f")
+        case " $LINK_ONLY_FROM_HOST " in
+            *" $soname "*)
+                echo "  LINK-ONLY ${soname} -- keeping the host copy for the plugin link, deleted after it"
+                mkdir -p /opt/cray-shim/link-only
+                mv "$f" /opt/cray-shim/link-only/
+                continue ;;
+        esac
+        if ldconfig -p 2>/dev/null | grep -q "[[:space:]]${soname}[[:space:]]"; then
+            echo "  container HAS ${soname} -- dropping host copy"
+            rm -f "$f"
+        else
+            echo "  GAP ${soname} -- keeping host copy"
+            mv "$f" /opt/cray-shim/lib/
+        fi
+    done
+    # The host's OpenSSL must never be kept: it would shadow the container's.
+    if ls /opt/cray-shim/lib/ 2>/dev/null | grep -qE '^lib(ssl|crypto)\.so'; then
+        echo "FATAL: host libssl/libcrypto kept in /opt/cray-shim/lib -- the prune did not see the container's copies"; exit 1
+    fi
+    rmdir /opt/cray-shim/staging 2>/dev/null || true
+    echo "--- kept: ---"; ls -l /opt/cray-shim/lib/
+    # libcxi.so.1 cannot be missing: libfabric links it DT_NEEDED, so without
+    # it libfabric does not load and NCCL falls back to sockets, which looks
+    # like a performance problem rather than an error.
+    [ -e /opt/cray-shim/lib/libcxi.so.1 ] \
+        || { echo "FATAL: libcxi.so.1 was pruned or never staged -- libfabric will not load"; exit 1; }
+    for _lo in $LINK_ONLY_FROM_HOST; do
+        [ -e "/opt/cray-shim/link-only/${_lo}" ] \
+            || { echo "FATAL: ${_lo} must come from the host for the plugin link but was not staged -- add it to %files"; exit 1; }
+    done
+    # The plugin is compiled against the image's hwloc headers (step 0), so the
+    # host's libhwloc must not be kept: through LD_LIBRARY_PATH it would be
+    # loaded ahead of the image's at run time.
+    [ ! -e /opt/cray-shim/lib/libhwloc.so.15 ] \
+        || { echo "FATAL: the host libhwloc.so.15 was kept -- install libhwloc-dev before the prune"; exit 1; }
+
+    # --- 2. register the shim dirs, container libs winning any collision -----
+    # Any bundled NCCL net plugin shadows ours during discovery, fails with
+    # "NET/IB : No device found", and silently falls back to Socket transport.
+    rm -f /usr/lib64/libnccl-net.so.[0-9]* 2>/dev/null || true
+    rm -rf /opt/hpcx/nccl_rdma_sharp_plugin/lib/libnccl-net* \
+           /opt/hpcx/nccl_spectrum-x_plugin/lib/libnccl-net* \
+           /opt/amazon/aws-ofi-nccl 2>/dev/null || true
+    # Register the shim dir LAST so container libs win any future collision.
+    echo "/opt/cray-shim/lib"   >  /etc/ld.so.conf.d/zz-cray-shim.conf
+    echo "/opt/aws-ofi-nccl/lib" >> /etc/ld.so.conf.d/zz-cray-shim.conf
+    ldconfig
+    _ldd=$(ldd /opt/cray-shim/lib/libfabric.so.1 2>&1) \
+        || { echo "FATAL: ldd failed on the injected libfabric:"; echo "$_ldd"; exit 1; }
+    case "$_ldd" in
+        *"not found"*) echo "FATAL: the injected libfabric has unresolved dependencies:"; echo "$_ldd"; exit 1 ;;
+    esac
+    echo "=== injected libfabric resolves cleanly ==="
+
+    # --- 3. prove the libfabric link works, with ld's own error ---------------
+    # configure reports only that it could not find libfabric; the reason is
+    # in config.log. Doing the link first prints ld's own words, so a failure
+    # here costs one build, not one per guess.
+    printf 'char fi_getinfo(void);\nint main(void) { return fi_getinfo(); }\n' > /tmp/lfprobe.c
+    if gcc -o /tmp/lfprobe /tmp/lfprobe.c -L/opt/cray-shim/lib -lfabric \
+           -Wl,-rpath-link,/opt/cray-shim/link-only:/opt/cray-shim/lib 2>/tmp/lfprobe.err; then
+        echo "=== libfabric link probe: OK ==="
+    else
+        echo "FATAL: libfabric link probe failed -- ld says:"; sed 's/^/    /' /tmp/lfprobe.err; exit 1
+    fi
+    rm -f /tmp/lfprobe /tmp/lfprobe.c /tmp/lfprobe.err
+
+    # --- 4. build aws-ofi-nccl from upstream's release tarball ----------------
+    # The release tarball ships a generated configure, so neither git nor
+    # autotools is needed. It is pinned by sha256 as well as by version, so
+    # an asset re-uploaded under the same name stops the build.
+    AWS_OFI_NCCL_VERSION=1.16.3
+    AWS_OFI_NCCL_SHA256=2e510bedad7bb45c584c2d1a532c7514c32b91910fc64f0d4405f6ead62db9a1
+    builddir="$(mktemp -d /tmp/aws-ofi-build.XXXXXX)"
+    curl -fsSL --retry 3 -o "${builddir}/src.tar.gz" \
+        "https://github.com/aws/aws-ofi-nccl/releases/download/v${AWS_OFI_NCCL_VERSION}/aws-ofi-nccl-${AWS_OFI_NCCL_VERSION}.tar.gz"
+    echo "${AWS_OFI_NCCL_SHA256}  ${builddir}/src.tar.gz" | sha256sum -c -
+    tar -xzf "${builddir}/src.tar.gz" -C "$builddir"
+    cd "${builddir}/aws-ofi-nccl-${AWS_OFI_NCCL_VERSION}"
+
+    # The build host's module environment leaks into %post; a stray CPATH or
+    # LDFLAGS builds the plugin against the wrong headers or libraries.
+    unset CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH CFLAGS CXXFLAGS CPPFLAGS \
+          LDFLAGS LIBRARY_PATH GCC_EXEC_PREFIX COMPILER_PATH
+    export CC=/usr/bin/gcc CXX=/usr/bin/g++
+    # Link-time only: the host libnl-3 (step 1) and the shim, for libfabric's
+    # indirect dependencies. Run-time resolution is untouched.
+    export LDFLAGS="-Wl,-rpath-link,/opt/cray-shim/link-only:/opt/cray-shim/lib"
+    # 1.16.3's configure turns --with-X=DIR into -isystem DIR/include, so
+    # hwloc, which sits in the default paths, gets no flag: --with-hwloc=/usr
+    # would add -isystem /usr/include, which breaks g++'s
+    # #include_next <stdlib.h>.
+    # --disable-platform-aws: the EFA tuning is AWS-only, and left unset it is
+    # decided by probing whether the build host is an EC2 instance.
+    # cudart is linked statically (configure's default), as the prebuilt was.
+    ./configure \
+        --prefix=/opt/aws-ofi-nccl \
+        --with-cuda=/usr/local/cuda \
+        --with-libfabric=/opt/cray-shim \
+        --without-mpi \
+        --disable-tests \
+        --disable-platform-aws \
+      || { echo "=== configure FAILED -- tail of config.log ==="; tail -40 config.log; exit 1; }
+    make -j"$(nproc)"
+    make install
+    # Apache-2.0 4(a) and 4(d): ship the plugin's LICENSE and NOTICE with the
+    # binary. make install installs neither.
+    install -d /opt/aws-ofi-nccl/share/doc/aws-ofi-nccl
+    install -m 0644 LICENSE NOTICE /opt/aws-ofi-nccl/share/doc/aws-ofi-nccl/
+    cd /
+    rm -rf "$builddir" /opt/cray-shim/link-only
+
+    # --- 5. plugin loader symlink: NCCL dlopens "libnccl-net.so" --------------
+    cd /opt/aws-ofi-nccl/lib
+    [ -e libnccl-net.so ] || ln -sf libnccl-net-ofi.so libnccl-net.so
+    chmod a+rx libnccl-net-ofi.so libnccl-net.so
+    chmod -R a+rX /opt/cray-shim /opt/aws-ofi-nccl
+    cd /
+    ldconfig
+
+    # mksquashfs -all-root (which replaces what proot's fake-root would have
+    # supplied) makes every directory root-owned, including /tmp -- which ends
+    # up 0700 instead of 1777. Apptainer normally bind-mounts the host /tmp
+    # over it so this stays hidden, but under --containall or --no-mount tmp
+    # the image is then unusable by a non-root user.
+    chmod 1777 /tmp /var/tmp 2>/dev/null || true
+
+    # --- Ray: vec-inf's multi-node vLLM path -------------------------------
+    # vec-inf 0.9.0 launches multi-node vLLM as a Ray cluster (ray start
+    # --head / workers under srun) and passes --distributed-executor-backend
+    # ray. The upstream v0.19.1 image ships NO ray (the 0.11.0 image had
+    # 2.49.2); vllm/v1/executor/ray_executor.py requires >= 2.43.0 and the
+    # cupy that ray[cgraph] pulls in. Single-node TP never touches this.
+    echo "=== installing ray for the vec-inf multi-node launcher ==="
+    uv pip install --system --no-cache --link-mode=copy "ray[default,cgraph]==2.58.0"
+    python3 -c 'import ray, cupy; print("ray", ray.__version__, "cupy", cupy.__version__)'
+
+    echo "=== plugin dir ==="; ls -l /opt/aws-ofi-nccl/lib
+    # Informational: the sbatch checks OpenSSL again in the packed image.
+    echo "=== container OpenSSL must still be the container's ==="
+    python3 -c "import ssl; print('  ', ssl.OPENSSL_VERSION)" 2>&1 || true
+
+    # --- verifications that can actually fail ---------------------------------
+    echo "=== cxi markers in injected libfabric ==="
+    python3 -c "d=open('/opt/cray-shim/lib/libfabric.so.1','rb').read(); n=d.count(b'cxi_'); print('  cxi markers:', n); raise SystemExit(0 if n else 1)" \
+        || { echo "FATAL: no cxi markers in the injected libfabric"; exit 1; }
+    # ldconfig above put both shim dirs in the cache, so a bare ldd is now
+    # honest -- no LD_LIBRARY_PATH needed, at build time or at run time.
+    # That matters beyond tidiness: if the plugin were reachable only via
+    # %environment, any job that resets LD_LIBRARY_PATH (a module load, srun
+    # --export, a user script) would silently lose the shim and NCCL would
+    # fall back to sockets -- invisibly, looking like a perf problem.
+    echo "=== ldd plugin (NO 'not found' expected) ==="
+    _ldd=$(ldd /opt/aws-ofi-nccl/lib/libnccl-net-ofi.so 2>&1) \
+        || { echo "FATAL: ldd failed on the plugin:"; echo "$_ldd"; exit 1; }
+    echo "$_ldd"
+    case "$_ldd" in
+        *"not found"*) echo "FATAL: the plugin has unresolved dependencies"; exit 1 ;;
+    esac
+    echo "=== plugin version, read from the binary ==="
+    strings /opt/aws-ofi-nccl/lib/libnccl-net-ofi.so | grep -m1 "Initializing aws-ofi-nccl ${AWS_OFI_NCCL_VERSION}" \
+        || { echo "FATAL: the built plugin does not report aws-ofi-nccl ${AWS_OFI_NCCL_VERSION}"; exit 1; }
+    echo "=== CUDA runtime linked statically, as the prebuilt was ==="
+    _needed=$(readelf -d /opt/aws-ofi-nccl/lib/libnccl-net-ofi.so | grep NEEDED || true)
+    echo "$_needed"
+    # libfabric must be listed, or an empty readelf would pass the next test.
+    case "$_needed" in
+        *libfabric.so.1*) ;;
+        *) echo "FATAL: readelf lists no libfabric.so.1 -- cannot judge the CUDA linkage"; exit 1 ;;
+    esac
+    case "$_needed" in
+        *libcudart*) echo "FATAL: the plugin links libcudart dynamically"; exit 1 ;;
+    esac
+    # The host libnl-3 was for the link only: nothing the image loads at run
+    # time may come from it.
+    if [ -e /opt/cray-shim/lib/libnl-3.so.200 ] || [ -e /opt/cray-shim/link-only ]; then
+        echo "FATAL: the host libnl-3 is still in the image"; exit 1
+    fi
+
+%environment
+    # Deliberately NOT /usr/lib64 -- see the shadowing note in %post. The
+    # shim dirs are in the ldconfig cache, so this is belt-and-braces only.
+    export LD_LIBRARY_PATH=/usr/local/cuda/lib64:/opt/aws-ofi-nccl/lib:/opt/cray-shim/lib:${LD_LIBRARY_PATH}
+    export NCCL_NET_PLUGIN=/opt/aws-ofi-nccl/lib/libnccl-net.so
+    # NO FI_PROVIDER_PATH. On Delta the CXI provider is built into libfabric
+    # rather than shipped as a dlopen'd provider .so:
+    #   nm -D libfabric.so.1 | grep -ci cxi                -> 41
+    #   nm -D --defined-only libfabric.so.1 | grep -ci cxi ->  0
+    # i.e. those 41 are UNDEFINED -- libfabric IMPORTS them from libcxi.so.1,
+    # which it carries as a hard DT_NEEDED dependency. The provider directory
+    # /opt/cray/libfabric/2.3.1/lib64/libfabric/ is EMPTY and `fi_info -l`
+    # lists cxi. DeltaAI sets FI_PROVIDER_PATH because its CXI really is a
+    # dlopen'd .so; pointing it at an empty dir here asserts something untrue.
+    #
+    # Consequence: libcxi.so.1 is a HARD %files requirement. Because it is
+    # DT_NEEDED and not dlopen'd, omitting it makes libfabric fail to load
+    # outright -- and that failure surfaces as "NCCL chose sockets", not as a
+    # loader error. It is in the %files list above; keep it there.
+    # FI_LOG_LEVEL is deliberately NOT set: at "warn", libfabric's warnings land
+    # in the job log, where vec-inf reads them as a failure and reports a
+    # running server FAILED (measured on DeltaAI, job 3533520). Unset, libfabric
+    # stays quiet; set it at run time to debug.
+    export NCCL_IB_DISABLE=1
+    export NCCL_SOCKET_IFNAME=hsn
+    export NCCL_CROSS_NIC=1
+    # "The pair": CXI rendezvous settings that stop silent corruption of
+    # cross-node all_reduce (measured on DeltaAI: ~1 MiB messages corrupted on
+    # 5-6% of calls without it, none with it, job 3533388). Delta measured clean
+    # without it (host-staged, GDR 0), so here it is defence in depth, kept the
+    # same on both clusters. Only collectives that cross nodes are exposed.
+    export FI_CXI_RDZV_THRESHOLD=8192
+    export FI_CXI_RDZV_GET_MIN=0
+    # Deadlock avoidance: the two variables NCSA's Delta aws-ofi-nccl module
+    # has set since 2026-09-29, and the DeltaAI image sets too. Without them a
+    # multi-node FSDP2 job deadlocked 4 of 4 times, when libfabric called the
+    # CUDA driver from NCCL's proxy thread (SUP-30043). vec-inf's --containall
+    # drops a module's environment, so they live in the image.
+    export FI_CXI_DISABLE_HOST_REGISTER=1
+    export FI_MR_CACHE_MONITOR=userfaultfd
+
+%labels
+    org.ncsa.system      delta
+    org.ncsa.vllm        v0.19.1
+    org.ncsa.ray         2.58.0
+    org.ncsa.awsofinccl  1.16.3-source
+    org.ncsa.slingshot   cray-libfabric-2.3.1
+    org.ncsa.recipe      LLMHub/infra/delta/apptainers/delta
