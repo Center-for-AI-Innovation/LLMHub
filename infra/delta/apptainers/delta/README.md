@@ -44,7 +44,8 @@ Do **not** run `apptainer build` on the `.def` directly. `%setup` needs
   tarball and pinned by sha256. 1.16.3 is the version of the prebuilt binary this
   recipe used to ship. Like that binary, the plugin links the CUDA runtime
   statically. `%post` runs under apptainer's fakeroot here, as it does on
-  DeltaAI. Packing is the only step that uses proot.
+  DeltaAI. Packing runs `mksquashfs` under proot unless
+  `APPTAINER_IGNORE_PROOT=1` is set, as the build script's pack step does.
   - **The link needs the host's `libnl-3`.** `libcxi.so.1` asks for symbol
     version `libnl_3`, and the image's `libnl-3` defines none. The host copy is
     kept for the link only, then deleted, so it never reaches run time.

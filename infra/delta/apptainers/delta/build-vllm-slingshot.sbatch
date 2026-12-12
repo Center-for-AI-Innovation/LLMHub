@@ -58,7 +58,8 @@
 # %post runs under apptainer's fakeroot command in a root-mapped namespace
 # (no /etc/subuid entry: "trying root-mapped namespace" in build 22140967's
 # log), and it compiles aws-ofi-nccl from source there, as the DeltaAI recipe
-# does. Packing is the step that uses proot.
+# does. Packing runs mksquashfs under proot unless APPTAINER_IGNORE_PROOT=1 is
+# set, as step 2 does.
 #
 # Other Delta-specific choices:
 #   * No --fakeroot: no subuid/subgid mapping for ordinary users.
@@ -178,13 +179,13 @@ echo "    /tmp in use at job start: $(df -h /tmp | tail -1 | awk '{print $3}')  
 echo "    job_container/tmpfs configured: $(scontrol show config 2>/dev/null | grep -ci 'job_container' || true)"
 echo
 
-# --- step 1/2: def -> sandbox (runs %setup/%post under proot) -----------------
+# --- step 1/2: def -> sandbox (%setup, then %post under fakeroot) ------------
 echo "=== step 1/2: build sandbox from def ==="
 time apptainer build --sandbox "$SANDBOX" "$DEF"
 du -sh "$SANDBOX"
 echo
 
-# --- step 2/2: sandbox -> SIF (no proot; the step that used to crash) ---------
+# --- step 2/2: sandbox -> SIF (the step that used to crash) ------------------
 # -processors is pinned to the allocation: mksquashfs reads /proc/cpuinfo, not
 # the cgroup, so on a 128-core node it would otherwise spawn 128 workers.
 # Do NOT add -mem: it never helped and only shrinks the cache.
@@ -198,9 +199,9 @@ echo
 #   normal:       proot -S / mksquashfs ROOTFS OUT -noappend -comp gzip -quiet -percentage
 #   IGNORE_PROOT: mksquashfs           ROOTFS OUT -noappend -comp gzip -quiet -percentage -all-root
 #
-# Scope it to THIS step only -- step 1's %post genuinely needs proot's fakeroot
-# on Delta, which is what "The %post section will be run under the fakeroot
-# command" is reporting.
+# Scope it to THIS step only: step 1 has not been built with it. There, %post
+# runs under apptainer's fakeroot command ("The %post section will be run
+# under the fakeroot command" in the build log).
 #
 # It is preferred over hand-assembly because it stays on apptainer's supported
 # path and writes the normal descriptors -- notably Def.FILE, so
