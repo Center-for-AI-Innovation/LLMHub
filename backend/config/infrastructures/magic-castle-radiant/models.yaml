@@ -1,4 +1,112 @@
 models:
+  Ministral-3-14B-Instruct-2512:
+    model_family: Mistral
+    model_variant: 3-14B-Instruct-2512
+    model_type: VLM
+    hf_model: mistralai/Ministral-3-14B-Instruct-2512
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 131072
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 32768
+  Qwen2.5-Coder-14B-Instruct:
+    model_family: Qwen2.5-Coder
+    model_variant: 14B-Instruct
+    model_type: LLM
+    hf_model: Qwen/Qwen2.5-Coder-14B-Instruct
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 32768
+  Mistral-Nemo-Instruct-2407:
+    model_family: Mistral
+    model_variant: Nemo-Instruct-2407
+    model_type: LLM
+    hf_model: mistralai/Mistral-Nemo-Instruct-2407
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 131072
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 65536
+  Qwen3.5-9B:
+    model_family: Qwen
+    model_variant: 9B
+    model_type: VLM
+    hf_model: Qwen/Qwen3.5-9B
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 248320
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 131072
+  Qwen3-VL-8B-Instruct:
+    model_family: Qwen
+    model_variant: VL-8B-Instruct
+    model_type: VLM
+    hf_model: Qwen/Qwen3-VL-8B-Instruct
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 151936
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 65536
+  Qwen3-4B-Instruct-2507:
+    model_family: Qwen3
+    model_variant: 4B-Instruct-2507
+    model_type: LLM
+    hf_model: Qwen/Qwen3-4B-Instruct-2507
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 151936
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 131072
+  gemma-4-E4B-it:
+    model_family: gemma-4
+    model_variant: E4B-it
+    model_type: VLM
+    hf_model: google/gemma-4-E4B-it
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 262144
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 131072
+  gemma-4-E2B-it:
+    model_family: gemma-4
+    model_variant: E2B-it
+    model_type: VLM
+    hf_model: google/gemma-4-E2B-it
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 262144
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 131072
+  gpt-oss-20b:
+    model_family: gpt-oss
+    model_variant: 20b
+    model_type: LLM
+    hf_model: openai/gpt-oss-20b
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 201088
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 131072
   llava-1.5-7b-hf:
     model_family: llava-hf
     model_variant: 7b-hf
