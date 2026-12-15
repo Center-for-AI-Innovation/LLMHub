@@ -3,6 +3,7 @@ models:
     model_family: llava-hf
     model_variant: 7b-hf
     model_type: VLM
+    hf_model: llava-hf/llava-1.5-7b-hf
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 32000
@@ -14,6 +15,7 @@ models:
     model_family: llava-hf
     model_variant: 13b-hf
     model_type: VLM
+    hf_model: llava-hf/llava-1.5-13b-hf
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 32000
@@ -25,6 +27,7 @@ models:
     model_family: llava-hf
     model_variant: mistral-7b-hf
     model_type: VLM
+    hf_model: llava-hf/llava-v1.6-mistral-7b-hf
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 32064
@@ -36,6 +39,7 @@ models:
     model_family: Mistral
     model_variant: 7B-Instruct-v0.1
     model_type: LLM
+    hf_model: mistralai/Mistral-7B-Instruct-v0.1
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 32000
@@ -47,6 +51,7 @@ models:
     model_family: Mistral
     model_variant: 7B-Instruct-v0.2
     model_type: LLM
+    hf_model: mistralai/Mistral-7B-Instruct-v0.2
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 32000
@@ -58,6 +63,7 @@ models:
     model_family: Mistral
     model_variant: 7B-v0.3
     model_type: LLM
+    hf_model: mistralai/Mistral-7B-v0.3
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 32768
@@ -69,6 +75,7 @@ models:
     model_family: Mistral
     model_variant: 7B-Instruct-v0.3
     model_type: LLM
+    hf_model: mistralai/Mistral-7B-Instruct-v0.3
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 32768
@@ -80,6 +87,7 @@ models:
     model_family: Qwen
     model_variant: 35B-A3B
     model_type: VLM
+    hf_model: Qwen/Qwen3.5-35B-A3B
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 248320
@@ -91,6 +99,7 @@ models:
     model_family: Qwen2.5
     model_variant: 0.5B-Instruct
     model_type: LLM
+    hf_model: Qwen/Qwen2.5-0.5B-Instruct
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 152064
@@ -102,6 +111,7 @@ models:
     model_family: Qwen2.5
     model_variant: 1.5B-Instruct
     model_type: LLM
+    hf_model: Qwen/Qwen2.5-1.5B-Instruct
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 152064
@@ -113,6 +123,7 @@ models:
     model_family: Qwen2.5
     model_variant: 3B-Instruct
     model_type: LLM
+    hf_model: Qwen/Qwen2.5-3B-Instruct
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 152064
@@ -124,6 +135,7 @@ models:
     model_family: Qwen2.5
     model_variant: 7B-Instruct
     model_type: LLM
+    hf_model: Qwen/Qwen2.5-7B-Instruct
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 152064
@@ -135,6 +147,7 @@ models:
     model_family: Qwen2.5
     model_variant: 14B-Instruct
     model_type: LLM
+    hf_model: Qwen/Qwen2.5-14B-Instruct
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 152064
@@ -146,6 +159,7 @@ models:
     model_family: Qwen2.5
     model_variant: Math-1.5B-Instruct
     model_type: LLM
+    hf_model: Qwen/Qwen2.5-Math-1.5B-Instruct
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 152064
@@ -157,6 +171,7 @@ models:
     model_family: Qwen2.5
     model_variant: Math-7B-Instruct
     model_type: LLM
+    hf_model: Qwen/Qwen2.5-Math-7B-Instruct
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 152064
@@ -168,6 +183,7 @@ models:
     model_family: Qwen2.5
     model_variant: Coder-7B-Instruct
     model_type: LLM
+    hf_model: Qwen/Qwen2.5-Coder-7B-Instruct
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 152064
@@ -179,6 +195,7 @@ models:
     model_family: Qwen2.5
     model_variant: Math-PRM-7B
     model_type: Reward_Modeling
+    hf_model: Qwen/Qwen2.5-Math-PRM-7B
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 152064
@@ -190,6 +207,7 @@ models:
     model_family: mistralai
     model_variant: 12B-2409
     model_type: VLM
+    hf_model: mistralai/Pixtral-12B-2409
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 131072
@@ -201,6 +219,7 @@ models:
     model_family: DeepSeek-AI
     model_variant: Distill-Llama-8B
     model_type: LLM
+    hf_model: deepseek-ai/DeepSeek-R1-Distill-Llama-8B
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 128256
@@ -212,6 +231,7 @@ models:
     model_family: DeepSeek-AI
     model_variant: Distill-Qwen-14B
     model_type: LLM
+    hf_model: deepseek-ai/DeepSeek-R1-Distill-Qwen-14B
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 152064
@@ -223,6 +243,7 @@ models:
     model_family: DeepSeek-AI
     model_variant: Distill-Qwen-7B
     model_type: LLM
+    hf_model: deepseek-ai/DeepSeek-R1-Distill-Qwen-7B
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 152064
@@ -234,6 +255,7 @@ models:
     model_family: DeepSeek-AI
     model_variant: Distill-Qwen-1.5B
     model_type: LLM
+    hf_model: deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 152064
@@ -245,6 +267,7 @@ models:
     model_family: DeepSeek-AI
     model_variant: small
     model_type: VLM
+    hf_model: deepseek-ai/deepseek-vl2-small
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 129280
@@ -256,6 +279,7 @@ models:
     model_family: Qwen
     model_variant: 8B
     model_type: LLM
+    hf_model: Qwen/Qwen3-8B
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 151936
@@ -267,6 +291,7 @@ models:
     model_family: Qwen
     model_variant: 14B
     model_type: LLM
+    hf_model: Qwen/Qwen3-14B
     gpus_per_node: 1
     num_nodes: 1
     vocab_size: 151936
