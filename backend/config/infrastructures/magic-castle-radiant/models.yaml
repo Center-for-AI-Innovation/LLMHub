@@ -407,3 +407,77 @@ models:
     resource_type: l40s
     vllm_args:
       --max-model-len: 40960
+  Qwen3.8-27B-AWQ-INT4:
+    model_family: Qwen
+    model_variant: 27B-AWQ-INT4
+    model_type: VLM
+    hf_model: cyankiwi/Qwen3.8-27B-AWQ-INT4
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 248320
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 65536
+  Qwen3.5-35B-A3B-GPTQ-Int4:
+    model_family: Qwen
+    model_variant: 35B-A3B-GPTQ-Int4
+    model_type: VLM
+    hf_model: Qwen/Qwen3.5-35B-A3B-GPTQ-Int4
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 248320
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --quantization: moe_wna16
+      --max-model-len: 131072
+  gemma-4-31B-it-qat-w4a16-ct:
+    model_family: gemma-4
+    model_variant: 31B-it-qat-w4a16-ct
+    model_type: VLM
+    hf_model: google/gemma-4-31B-it-qat-w4a16-ct
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 262144
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 32768
+  Qwen3-32B-AWQ:
+    model_family: Qwen3
+    model_variant: 32B-AWQ
+    model_type: LLM
+    hf_model: Qwen/Qwen3-32B-AWQ
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 151936
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 40960
+  Qwen2.5-Coder-32B-Instruct-AWQ:
+    model_family: Qwen2.5-Coder
+    model_variant: 32B-Instruct-AWQ
+    model_type: LLM
+    hf_model: Qwen/Qwen2.5-Coder-32B-Instruct-AWQ
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 32768
+  Qwen3-30B-A3B-GPTQ-Int4:
+    model_family: Qwen3
+    model_variant: 30B-A3B-GPTQ-Int4
+    model_type: LLM
+    hf_model: Qwen/Qwen3-30B-A3B-GPTQ-Int4
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 151936
+    time: 08:00:00
+    resource_type: l40s
+    vllm_args:
+      --max-model-len: 40960
+
