@@ -1,0 +1,35 @@
+name: Feature
+description: A new capability or a change in behaviour that users will notice.
+type: Feature
+labels: ["needs-triage"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: A maintainer applies the matching `area:*` label during triage.
+      multiple: true
+      options:
+        - Frontend (web UI, auth, chat, API proxy routes)
+        - Backend (FastAPI service, vec-inf/Slurm)
+        - Infra (Delta kit, images, Helm, CI/CD)
+        - Docs
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who needs this and what they cannot do today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should change. Say what is out of scope if that is not obvious.
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: How we will know this is finished.
