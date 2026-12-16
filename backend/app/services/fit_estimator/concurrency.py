@@ -42,7 +42,7 @@ def vllm_arg_int(vllm_args: Any, flag: str) -> int | None:
             return None
         try:
             return int(raw)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):  # OverflowError: YAML .inf
             return None
 
     if isinstance(vllm_args, str) and flag in vllm_args:

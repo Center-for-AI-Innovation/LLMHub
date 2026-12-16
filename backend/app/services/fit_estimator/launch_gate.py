@@ -46,10 +46,12 @@ calibrated, not exact, and drifts with vLLM and driver versions. The explicit
 Flag precedence mirrors the launch path. Clients cannot send free-form
 ``vllm_args`` (the backend drops them), so :mod:`app.utils.llm_inference` emits
 only flags built from explicit request params, and vec-inf overrides the
-catalog's per key: request param > catalog entry for ``--max-model-len``,
-``--max-num-seqs`` and ``--tensor-parallel-size`` (the last emitted from
-``num_gpus``). Without a request value, TP falls back to the catalog flag, then
-``gpus_per_node`` (see :func:`resolve_catalog_launch_spec`).
+catalog's per key: request param > catalog entry for ``--max-model-len`` and
+``--max-num-seqs``. TP and the node count are the launch's resolved layout
+(:func:`app.utils.launch_layout.resolve_layout`), which ``ModelService`` passes
+as ``tensor_parallel_size`` and ``num_nodes`` when the request sets a GPU or node
+count. Without them the catalog's layout launches, so TP falls back to the
+catalog flag, then ``gpus_per_node`` (see :func:`resolve_catalog_launch_spec`).
 """
 
 from __future__ import annotations
@@ -216,9 +218,10 @@ def resolve_catalog_launch_spec(
     # the validator sizes against max_position_embeddings (never an invented
     # smaller default, which would certify a contract weaker than boot).
 
-    # llm_inference emits --tensor-parallel-size from num_gpus, which overrides
-    # the catalog flag in vec-inf's per-key merge. Without num_gpus the catalog
-    # flag stands, and without that vec-inf derives TP from gpus_per_node.
+    # tensor_parallel_size is the launch's resolved layout's TP, given when the
+    # request sets a GPU or node count (the catalog's own TP when the counts
+    # match the entry's, else the GPUs per node). Without it the catalog's
+    # layout launches: its flag, else gpus_per_node.
     resolved_tp = _resolve_flag(
         tensor_parallel_size, catalog_args, "--tensor-parallel-size"
     )
