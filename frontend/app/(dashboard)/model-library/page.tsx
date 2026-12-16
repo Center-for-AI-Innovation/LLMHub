@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RequestModelDialog } from '@/components/request-model-dialog';
+import { ModelLibraryFilters } from '@/components/model-library-filters';
 import {
   Loader2,
   RefreshCw,
@@ -29,6 +30,16 @@ import {
 } from '@/components/model-card';
 import { toast } from '@/components/ui/use-toast';
 import { isActiveDeploymentStatus } from '@/lib/models/deployment-status';
+import {
+  EMPTY_MODEL_FILTERS,
+  activeFilterCount,
+  contextLengthSteps,
+  filterModels,
+  gpuCountSteps,
+  modelTypeOptions,
+  snapFiltersToSteps,
+  type ModelFilters,
+} from '@/lib/models/filters';
 
 function parseLaunchError(error: unknown): string {
   if (typeof error === 'string' && error.trim().length > 0) {
@@ -44,6 +55,7 @@ function ModelLibraryPageInner() {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState<string>('');
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
+  const [filters, setFilters] = useState<ModelFilters>(EMPTY_MODEL_FILTERS);
 
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [launchingModelId, setLaunchingModelId] = useState<string | null>(null);
@@ -53,6 +65,12 @@ function ModelLibraryPageInner() {
     isLoading: isLoadingModels,
     error: modelsError,
   } = useModels(debouncedSearchQuery);
+  // Filter options come from the whole catalog, so a search doesn't move the sliders.
+  const { data: catalogModels = [] } = useModels();
+  const gpuSteps = gpuCountSteps(catalogModels);
+  const contextSteps = contextLengthSteps(catalogModels);
+  // What the sliders show is exactly what gets applied.
+  const appliedFilters = snapFiltersToSteps(filters, gpuSteps, contextSteps);
 
   const {
     data: deployments = [],
@@ -72,7 +90,7 @@ function ModelLibraryPageInner() {
       models.length === 0 &&
       !isSearching);
 
-  const availableModels = models.filter(
+  const undeployedModels = models.filter(
     (model) =>
       !deployments.some(
         (d) =>
@@ -80,6 +98,9 @@ function ModelLibraryPageInner() {
           isActiveDeploymentStatus(d.status),
       ),
   );
+  const availableModels = filterModels(undeployedModels, appliedFilters);
+  const isFiltered =
+    activeFilterCount(appliedFilters) > 0 && undeployedModels.length > 0;
 
   const availableModelIds = availableModels.map((model) => model.id);
 
@@ -193,7 +214,16 @@ function ModelLibraryPageInner() {
             )}
             <span>Refresh</span>
           </Button> */}
-          <div className="ml-auto relative w-56 sm:w-64">
+          <div className="ml-auto">
+            <ModelLibraryFilters
+              filters={appliedFilters}
+              onChange={setFilters}
+              typeOptions={modelTypeOptions(catalogModels)}
+              gpuSteps={gpuSteps}
+              contextSteps={contextSteps}
+            />
+          </div>
+          <div className="relative w-56 sm:w-64">
             <label htmlFor="model-search" className="sr-only">
               Search models
             </label>
@@ -220,6 +250,19 @@ function ModelLibraryPageInner() {
           <ModelContext.Provider value={modelContextValue}>
             <ModelGrid modelIds={availableModelIds} />
           </ModelContext.Provider>
+        ) : isFiltered ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <h3 className="text-2xl font-medium mb-3">
+              {isSearching ? (
+                <>No models match &ldquo;{debouncedSearchQuery}&rdquo; with these filters</>
+              ) : (
+                'No models match these filters'
+              )}
+            </h3>
+            <Button variant="outline" onClick={() => setFilters(EMPTY_MODEL_FILTERS)}>
+              Reset filters
+            </Button>
+          </div>
         ) : isSearching ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <div className="bg-gradient-to-br from-muted/30 to-muted/10 rounded-full p-8 mb-8 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]">

@@ -169,12 +169,6 @@ export default function LandingPage() {
             >
               <Github className="size-4" />
             </Link>
-            <Link href="/privacy" className="text-xs text-muted-foreground hover:text-foreground transition-colors">
-              Privacy Policy
-            </Link>
-            <Link href="/terms" className="text-xs text-muted-foreground hover:text-foreground transition-colors">
-              Terms of Service
-            </Link>
           </div>
         </div>
       </footer>
