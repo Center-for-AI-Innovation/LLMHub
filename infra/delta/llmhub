@@ -123,13 +123,54 @@ require_operator() {
         die "LLMHUB_DEPLOY_ROOT is inside the retired Delta-deployment tree; pick a dedicated path" ;; esac
     umask "$LLMHUB_UMASK"
 }
+# start_backend's settings. The commands that start it check them before they
+# stop anything; stop and the rest never read them, so a typo cannot block those.
+check_start_settings() {
+    local s; for s in LLMHUB_BACKEND_START_TIMEOUT LLMHUB_BACKEND_PROGRESS_EVERY; do
+        case "${!s:-30}" in *[!0-9]*) die "${s} must be a whole number of seconds, not '${!s}'" ;; esac
+    done
+}
 
 port_pid() { ss -ltnp 2>/dev/null | awk -v p=":$1\$" '$4 ~ p' | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2 || true; }
 ours()     { [ -n "$1" ] && case "$(readlink "/proc/$1/cwd" 2>/dev/null)" in "${LLMHUB_DEPLOY_ROOT}"/*|"${LLMHUB_LOCAL_ROOT}"/*) return 0 ;; esac; return 1; }
 alive()    { local p; p="$(cat "$1" 2>/dev/null)"; [ -n "$p" ] && kill -0 "$p" 2>/dev/null && ours "$p"; }
+running()  { [ -n "$1" ] && [ -r "/proc/$1/status" ] && ! grep -q '^State:[[:space:]]*Z' "/proc/$1/status" 2>/dev/null; }   # exists, not a zombie
 http()     { curl -sL -o /dev/null -w '%{http_code}' --max-time "${2:-10}" "$1" 2>/dev/null || echo 000; }
 wait_http() {  # url seconds
     local i; for i in $(seq 1 "$2"); do [ "$(http "$1" 5)" = 200 ] && return 0; sleep 2; done; return 1
+}
+# What a log gained after byte offset $2: one start's lines, without the
+# previous process's shutdown that a restart appends just before them.
+log_since() {  # logfile offset
+    local from="$2"
+    [ "$(stat -c %s "$1" 2>/dev/null || echo 0)" -ge "$from" ] || from=0   # truncated since: all of it
+    tail -c +"$(( from + 1 ))" "$1" 2>/dev/null || true
+}
+show_log_since() {  # logfile offset lines — its last lines, indented
+    local text; text="$(log_since "$1" "$2" | tail -n "$3")"
+    printf '%s\n' "${text:-(nothing logged)}" | sed 's/^/    /'
+}
+# The backend answers /api/health only after importing its code (from
+# /projects) and syncing the model catalog: about half a minute normally,
+# minutes when /projects is slow. 0 healthy, 1 the process exited, 2 timed
+# out. A progress line every LLMHUB_BACKEND_PROGRESS_EVERY s (tests shorten it).
+# Exit is told by the pid alone, not alive(): a root reached through a symlink
+# fails its cwd test while the backend runs fine.
+wait_backend() {  # pidfile log offset
+    local pid t0 waited shown=0 every="${LLMHUB_BACKEND_PROGRESS_EVERY:-30}" last
+    pid="$(cat "$1" 2>/dev/null)"; t0="$(date +%s)"
+    while :; do
+        [ "$(http "${BACKEND_URL}/api/health" 5)" = 200 ] && return 0
+        running "$pid" || return 1
+        waited=$(( $(date +%s) - t0 ))
+        [ "$waited" -lt "$LLMHUB_BACKEND_START_TIMEOUT" ] || return 2
+        if [ $(( waited - shown )) -ge "$every" ]; then
+            shown=$waited
+            last="$(log_since "$2" "$3" | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-150 || true)"
+            info "still starting after ${waited} s${last:+ — last log line: ${last}}"
+        fi
+        sleep 2
+    done
 }
 # Error lines since the service last started (the logs are append-only across
 # restarts, so a lifetime count would keep reporting a fault that is long gone).
@@ -326,7 +367,7 @@ pg_stop() {
 # The backend refuses any launch that names num_gpus until its own GPU pool
 # (ResourceAllocation GPU/default) exists. Seed it once; it lives in the DB.
 seed_gpu_pool() {
-    local have; have="$(curl -s --max-time 20 "${BACKEND_URL}/api/resources/" 2>/dev/null | jq -r '.[] | select(.resourceType=="GPU" and .resourceName=="default") | .totalCount' 2>/dev/null | head -1)"
+    local have; have="$(curl -s --max-time 20 "${BACKEND_URL}/api/resources/" 2>/dev/null | jq -r '.[] | select(.resourceType=="GPU" and .resourceName=="default") | .totalCount' 2>/dev/null | head -1 || true)"
     if [ -n "$have" ]; then info "GPU pool: ${have} (backend bookkeeping)"; return 0; fi
     local code; code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST -H 'Content-Type: application/json' \
         -d "{\"resourceType\":\"GPU\",\"resourceName\":\"default\",\"totalCount\":${LLMHUB_GPU_POOL},\"allocatedCount\":0,\"isActive\":true}" \
@@ -336,17 +377,34 @@ seed_gpu_pool() {
 }
 
 start_backend() {
-    local pidf="${LLMHUB_RUN_DIR}/backend.pid"
+    local pidf="${LLMHUB_RUN_DIR}/backend.pid" log="${LLMHUB_LOG_DIR}/backend.log" from rc=0 since="during this wait"
+    from="$(stat -c %s "$log" 2>/dev/null || echo 0)"   # what is logged from here on is this run's
     if alive "$pidf"; then ok "backend already running (pid $(cat "$pidf"))"
     elif claim_port backend "$pidf" "$LLMHUB_BACKEND_PORT"; then :
     else
         [ -x "${LLMHUB_VENV_DIR}/bin/uvicorn" ] && [ -r "${BE}/.env" ] || die "backend not deployed — run: ./llmhub deploy --apply"
         need_venv
-        start_daemon "$pidf" "${LLMHUB_LOG_DIR}/backend.log" "$BE" \
+        start_daemon "$pidf" "$log" "$BE" \
             "${LLMHUB_VENV_DIR}/bin/uvicorn" app.main:app --host "$LLMHUB_BIND_HOST" --port "$LLMHUB_BACKEND_PORT"
-        info "backend pid $(cat "$pidf") — waiting for /api/health (startup runs a model sync)"
-        if wait_http "${BACKEND_URL}/api/health" 60; then ok "backend healthy — ${BACKEND_URL}/api/health"
-        else bad "backend did not become healthy"; tail -15 "${LLMHUB_LOG_DIR}/backend.log" | sed 's/^/    /'; exit 1; fi
+        info "backend pid $(cat "$pidf") — waiting up to ${LLMHUB_BACKEND_START_TIMEOUT} s for /api/health (startup imports from /projects and syncs the model catalog)"
+        since="since this start"
+    fi
+    # A backend found running may still be starting: wait for it too, so that
+    # `start` is safe to rerun while a start is in progress (the GPU pool needs a live API).
+    if [ "$(http "${BACKEND_URL}/api/health" 5)" != 200 ]; then
+        [ "$since" = "since this start" ] || info "pid $(cat "$pidf") has not answered /api/health yet — waiting up to ${LLMHUB_BACKEND_START_TIMEOUT} s"
+        wait_backend "$pidf" "$log" "$from" || rc=$?
+        case "$rc" in
+            0) ok "backend healthy — ${BACKEND_URL}/api/health" ;;
+            1) bad "backend exited before answering /api/health — its log ${since}:"
+               show_log_since "$log" "$from" 30; exit 1 ;;
+            *) bad "backend not healthy after ${LLMHUB_BACKEND_START_TIMEOUT} s — its process is still running, NOT stopped (pid $(cat "$pidf")); its log ${since}:"
+               show_log_since "$log" "$from" 15
+               info "The frontend was not started. To finish:"
+               info "  ./llmhub start --profile ${LLMHUB_PROFILE}    (keeps this backend, waits for it, starts the frontend)"
+               info "or give up on it: ./llmhub stop --profile ${LLMHUB_PROFILE}. LLMHUB_BACKEND_START_TIMEOUT sets the wait."
+               exit 1 ;;
+        esac
     fi
     seed_gpu_pool
 }
@@ -586,7 +644,7 @@ render_frontend_env() {
 }
 
 cmd_deploy() {
-    require_operator
+    require_operator; check_start_settings
     if [ "$APPLY" = 1 ]; then printf 'LLMHub deploy [APPLY]\n'; else printf 'LLMHub deploy [DRY RUN — pass --apply to act]\n'; fi
     printf 'cluster %s   profile %s   ref %s   as %s   mode %s\nroot   %s\nlocal  %s\nimage  %s\n' "$LLMHUB_CLUSTER" "$LLMHUB_PROFILE" "$LLMHUB_REF" "$ME" "$LLMHUB_EXECUTION_MODE" "$LLMHUB_DEPLOY_ROOT" "$LLMHUB_LOCAL_ROOT" "$LLMHUB_VLLM_SIF"
     [ "$IMP" = 1 ] && printf 'shared %s   (vec-inf config, image copy, shim env — world-readable for svcllmhub*)\n' "$LLMHUB_SHARED_ROOT"
@@ -723,9 +781,9 @@ cmd_deploy() {
 }
 
 # ------------------------------------------------------------ operations ----
-cmd_start()   { require_operator; step "PostgreSQL"; pg_start; step "Backend"; start_backend; step "Frontend"; start_frontend; tunnel_hint; }
+cmd_start()   { require_operator; check_start_settings; step "PostgreSQL"; pg_start; step "Backend"; start_backend; step "Frontend"; start_frontend; tunnel_hint; }
 cmd_render() {  # config changed, source did not: re-render and restart (no fetch, no build)
-    require_operator; [ -r "${BE}/app/config/config.py" ] && [ -f "${FE}/package.json" ] || die "nothing deployed at ${LLMHUB_SRC_DIR} / ${FE} — run: ./llmhub deploy --apply"
+    require_operator; check_start_settings; [ -r "${BE}/app/config/config.py" ] && [ -f "${FE}/package.json" ] || die "nothing deployed at ${LLMHUB_SRC_DIR} / ${FE} — run: ./llmhub deploy --apply"
     check_cluster_roots   # render writes into the work root too
     need_venv
     step "Render — secrets, vec-inf-config, backend/.env, frontend/.env"
@@ -734,7 +792,7 @@ cmd_render() {  # config changed, source did not: re-render and restart (no fetc
     step "Restart"; stop_frontend; stop_backend; start_backend; start_frontend
 }
 cmd_stop()    { require_operator; step "Services"; stop_frontend; stop_backend; [ "$STOP_ALL" = 1 ] && { step "PostgreSQL"; pg_stop; } || info "postgres left running (--all stops it too)"; }
-cmd_restart() { STOP_ALL=0; cmd_stop; cmd_start; }
+cmd_restart() { check_start_settings; STOP_ALL=0; cmd_stop; cmd_start; }
 
 cmd_status() {
     printf 'LLMHub status — profile %s on %s\nroot %s\n' "$LLMHUB_PROFILE" "$(hostname -s)" "$LLMHUB_DEPLOY_ROOT"

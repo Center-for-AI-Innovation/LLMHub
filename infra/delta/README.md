@@ -69,7 +69,7 @@ the record of who impersonated when.
 |---|---|
 | `preflight` | Read-only checks (identity, tools, ref, filesystems, network, ports, image, secrets). Safe as any account, from a login node or the VM. |
 | `deploy [--apply]` | Clone/fetch and check out the ref (detached) → fetch runtimes → install backend + frontend deps → start PostgreSQL → write `backend/.env` and `frontend/.env` → Drizzle migrations + `next build` → (re)start. `--recreate` rebuilds the venv and node. |
-| `render` | Config changed, source did not: re-render `vec-inf-config/`, `backend/.env`, `frontend/.env` from `delta.env` + `secrets.env` + `local.env`, then restart both services. Seconds, not minutes. `NEXT_PUBLIC_*` values are baked in at build time and still need `deploy --apply`. |
+| `render` | Config changed, source did not: re-render `vec-inf-config/`, `backend/.env`, `frontend/.env` from `delta.env` + `secrets.env` + `local.env`, then restart both services. No fetch or build: as long as the backend takes to start, normally about half a minute. `NEXT_PUBLIC_*` values are baked in at build time and still need `deploy --apply`. |
 | `start` / `stop [--all]` / `restart` | `stop` leaves PostgreSQL running unless `--all`. Pidfiles are written by the daemons themselves; a pidfile-less process on one of our ports is stopped or adopted only if its cwd is inside this deployment — never someone else's process. |
 | `status` | What is deployed (ref, SHA, clean?), runtimes, what is running, health, log error counts. |
 | `smoke [--with-sync]` | GETs against both services; `--with-sync` also exercises the catalogue write path. Never launches inference. |
@@ -480,6 +480,14 @@ nodes differ.
 
 - **`deploy` fails in the build step** — `./llmhub logs build`. The usual cause
   is the database: `./llmhub status` should show postgres up.
+- **`backend not healthy after 600 s — its process is still running, NOT
+  stopped`** — the backend imports its code from `/projects` and syncs the
+  model catalog before `/api/health` answers: about half a minute normally,
+  minutes when `/projects` is slow. The frontend was not started.
+  `./llmhub start --profile <p>` keeps that backend, waits for `/api/health`
+  again, and starts the frontend; `./llmhub stop --profile <p>` gives up on it.
+  A backend that exits before answering fails at once, with its log.
+  `LLMHUB_BACKEND_START_TIMEOUT` sets the wait.
 - **Backend starts, every model sync fails with `relation "AvailableModel"
   does not exist`** — migrations did not run; `./llmhub deploy --apply`.
 - **`Permission denied` creating the deploy root under the service user's
