@@ -544,6 +544,8 @@ render_backend_env() {
         fi
         emit FRONTEND_URL "$LLMHUB_PUBLIC_URL"
         emit SUPPORT_EMAIL "$SUPPORT_EMAIL"
+        emit SECURITY_SYSLOG_FACILITY "$SECURITY_SYSLOG_FACILITY"
+        emit SECURITY_SYSLOG_TAG "$SECURITY_SYSLOG_TAG"
     } > "$out"
     chmod 0640 "$out"
     ok "backend/.env: $(grep -c '^[A-Z_]*=' "$out") keys"
@@ -564,6 +566,8 @@ render_frontend_env() {
         emit CILOGON_DISCOVERY_URL "$CILOGON_DISCOVERY_URL"
         emit CILOGON_SKIN "$CILOGON_SKIN"
         emit OAUTH_MAPFILE_PATH "$OAUTH_MAPFILE_PATH"
+        emit SECURITY_SYSLOG_FACILITY "$SECURITY_SYSLOG_FACILITY"
+        emit SECURITY_SYSLOG_TAG "$SECURITY_SYSLOG_TAG"
         emit ALWAYS_ON_VLLM_BASE_URL "$ALWAYS_ON_VLLM_BASE_URL"
         emit ALWAYS_ON_VLLM_API_KEY "$ALWAYS_ON_VLLM_API_KEY"
         emit ALWAYS_ON_VLLM_MODEL "$ALWAYS_ON_VLLM_MODEL"

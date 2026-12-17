@@ -7,7 +7,10 @@ import logging
 import os
 
 from app.config.config import settings
+from app.config.logging import install_security_syslog
 from app.utils.infrastructure import InfrastructureManager
+
+install_security_syslog(settings.SECURITY_SYSLOG_FACILITY, settings.SECURITY_SYSLOG_TAG)
 
 # Resolve infrastructure and set VEC_INF_CONFIG_DIR before router/service imports
 _infra_manager = InfrastructureManager()
