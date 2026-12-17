@@ -9,6 +9,7 @@ from app.models.available_model import AvailableModel
 from app.models.model_deployment import ModelDeployment
 from app.schemas.model_deployment import ModelDeploymentCreate
 from app.services.model_service import NO_SLURM_JOB_YET, ModelService
+from app.utils.launch_layout import Layout, requests_layout
 
 
 class FakeQuery:
@@ -44,8 +45,13 @@ class FakeLLMClient:
     def list_available_models(self):
         return {"success": True, "models": self.models}
 
-    def check_launch_shape(self, model_name, params):
-        return None
+    def resolve_launch_layout(self, model_name, params):
+        # As for a catalog entry the request's counts don't match.
+        if not requests_layout(params):
+            return None
+        gpus = params.get("num_gpus") or 1
+        nodes = params.get("num_nodes") or 1
+        return Layout(gpus, nodes, gpus, nodes, from_catalog=False)
 
     def launch_model(
         self,
@@ -53,6 +59,7 @@ class FakeLLMClient:
         enable_cloudflare_tunnel=False,
         cluster_username=None,
         deployment_api_key=None,
+        layout=None,
         **params,
     ):
         self.calls.append(
@@ -61,6 +68,7 @@ class FakeLLMClient:
                 "enable_cloudflare_tunnel": enable_cloudflare_tunnel,
                 "cluster_username": cluster_username,
                 "deployment_api_key": deployment_api_key,
+                "layout": layout,
                 "params": params,
             }
         )
@@ -1089,8 +1097,9 @@ def test_gate_sizes_the_launched_model_with_the_users_token(monkeypatch, resourc
         "partition": "gpuA40x4",
         "resource_type": None,
         "max_model_len": 8192,
+        # The launch's layout (#199): num_gpus=2 on one node.
         "tensor_parallel_size": 2,
-        "num_nodes": None,
+        "num_nodes": 1,
         "max_num_seqs": 16,
         "hf_token": "user-token",
     }
@@ -1162,3 +1171,69 @@ def test_downloading_row_from_before_keys_gets_one_at_submission(monkeypatch, sq
     key = service.llm_client.calls[0]["deployment_api_key"]
     assert key
     assert deployment.vllmApiKey == key
+
+
+def test_a_layout_without_a_vec_inf_config_fails_before_any_download(
+    monkeypatch, sql_db
+):
+    """#199: the layout is resolved once, at the request; a model vec-inf has no
+    config for fails there, recorded, instead of after the download."""
+    _catalog(sql_db, "Qwen3-8B", "Qwen/Qwen3-8B")
+    service = _service()
+    downloads = []
+    monkeypatch.setattr(
+        "app.services.model_service.start_public_model_download",
+        lambda repo_id: downloads.append(repo_id) or True,
+    )
+    monkeypatch.setattr(
+        "app.services.model_service.check_model_hf_access",
+        lambda *a, **k: (True, None),
+    )
+
+    def no_config(model_name, params):
+        raise RuntimeError(f"No vec-inf config for {model_name}: unknown model")
+
+    service.llm_client.resolve_launch_layout = no_config
+
+    result = service.launch_model(
+        db=sql_db,
+        deployment=ModelDeploymentCreate(
+            modelName="Qwen3-8B", modelId="Qwen3-8B", userId=USER_ID, num_gpus=2
+        ),
+    )
+
+    assert result.status == "failed"
+    assert result.errorMessage == "No vec-inf config for Qwen3-8B: unknown model"
+    assert downloads == []
+    assert service.llm_client.calls == []
+
+
+@pytest.mark.parametrize(
+    "record", [{"gpus_per_node": 2}, "2x1", {"tensor_parallel": 2, "extra": 1}]
+)
+def test_an_unreadable_recorded_layout_fails_the_deployment(
+    monkeypatch, sql_db, record
+):
+    """#199: the row is claimed "launching" before its layout is read; a record
+    that can't be read must fail it, not leave it claimed for good."""
+    _catalog(sql_db, "Qwen3-8B", "Qwen/Qwen3-8B")
+    service = _service()
+    deployment = _launch_while_downloading(
+        monkeypatch, sql_db, service, "Qwen3-8B", num_gpus=2
+    )
+    assert "launchLayout" in deployment.resourceAllocation
+    deployment.resourceAllocation = {
+        **deployment.resourceAllocation,
+        "launchLayout": record,
+    }
+    sql_db.commit()
+
+    _download_state(monkeypatch, "ready")
+    service.advance_downloading_deployments(sql_db)
+
+    sql_db.refresh(deployment)
+    assert deployment.status == "failed"
+    assert deployment.errorMessage.startswith(
+        "The launch's recorded layout can't be read"
+    )
+    assert service.llm_client.calls == []

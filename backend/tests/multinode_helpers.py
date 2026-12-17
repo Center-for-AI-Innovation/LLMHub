@@ -176,8 +176,7 @@ def render_vec_inf_config(cluster: str, vic: Path, log_dir: Path) -> Path:
     """The vec-inf-config directory the kit renders on ``cluster``, under ``vic``.
 
     Both files come from the kit's own renderers, with the cluster's values as
-    ``llmhub`` sources them; only the per-deployment paths (log dir, torch
-    cache) are this test's.
+    ``llmhub`` sources them; only the per-deployment log dir is this test's.
     """
     kit = kit_config(cluster)
     vic.mkdir(parents=True, exist_ok=True)
@@ -187,7 +186,6 @@ def render_vec_inf_config(cluster: str, vic: Path, log_dir: Path) -> Path:
         **kit,
         "LLMHUB_VLLM_SIF_EFFECTIVE": kit["LLMHUB_VLLM_SIF"],
         "LLMHUB_VEC_INF_LOG_DIR": str(log_dir),
-        "LLMHUB_TORCH_CACHE": str(vic / "torch-inductor"),
         "LLMHUB_MODELS_YAML": str(vic / "models.yaml"),
     }
     subprocess.run(

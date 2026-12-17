@@ -125,11 +125,13 @@ export function deploymentMatchesModel(
 
 // Fetch all models
 export function useModels(query?: string) {
+  // '' and no query are the same request, so they share one cache entry.
+  const search = query || undefined;
   return useQuery({
-    queryKey: ['models', query],
+    queryKey: ['models', search],
     queryFn: async (): Promise<ModelInfo[]> => {
-      const url = query
-        ? `/api/models?query=${encodeURIComponent(query)}`
+      const url = search
+        ? `/api/models?query=${encodeURIComponent(search)}`
         : '/api/models';
       const res = await fetch(url);
 

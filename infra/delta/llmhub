@@ -434,6 +434,14 @@ tunnel_hint() {
 }
 
 # --------------------------------------------------------------- deploy -----
+# What a deploy blocked by a dirty checkout must show: which paths, and who deployed last.
+show_dirty() {  # porcelain text from `g status --porcelain`
+    local n; n="$(wc -l <<< "$1")"
+    info "${LLMHUB_SRC_DIR} has ${n} uncommitted path(s):"; sed -n '1,20s/^/      /p' <<< "$1"
+    [ "$n" -le 20 ] || info "    … and $((n - 20)) more"
+    if [ -r "$DEPLOYED_FILE" ]; then info "last deployed: $(tr '\n' ' ' < "$DEPLOYED_FILE")"; fi
+}
+
 resolve_ref() {  # name -> "kind sha"
     local r="$1" sha
     if   sha="$(g rev-parse -q --verify "refs/tags/${r}^{commit}" 2>/dev/null)";           then echo "tag $sha"
@@ -467,10 +475,8 @@ render_vec_inf_config() {
         mkdir -p "$LLMHUB_SHARED_WORK_ROOT" && chmod 0755 "$LLMHUB_SHARED_WORK_ROOT" \
             || warn "could not prepare ${LLMHUB_SHARED_WORK_ROOT}"
     fi
-    mkdir -p "$LLMHUB_TORCH_CACHE" 2>/dev/null || true
-    [ -w "$LLMHUB_TORCH_CACHE" ] || warn "torch-inductor cache ${LLMHUB_TORCH_CACHE} is not writable by ${ME} — vLLM's compile step will fail"
     local LLMHUB_VLLM_SIF_EFFECTIVE; LLMHUB_VLLM_SIF_EFFECTIVE="$(shared_image)"
-    export LLMHUB_VLLM_SIF_EFFECTIVE LLMHUB_HF_CACHE LLMHUB_TORCH_CACHE LLMHUB_MODEL_WEIGHTS_PARENT_DIR \
+    export LLMHUB_VLLM_SIF_EFFECTIVE LLMHUB_HF_CACHE LLMHUB_MODEL_WEIGHTS_PARENT_DIR \
            LLMHUB_LAUNCH_PARTITION LLMHUB_LAUNCH_RESOURCE_TYPE LLMHUB_LAUNCH_TIME LLMHUB_SLURM_ACCOUNT LLMHUB_VEC_INF_LOG_DIR \
            LLMHUB_CONTAINER_LOAD_CMD LLMHUB_MODELS_OVERRIDE
     export LLMHUB_MODELS_YAML="${VIC}/models.yaml"
@@ -534,7 +540,6 @@ render_backend_env() {
         emit VEC_INF_IMPERSONATE_PYTHON "$SHIM_PY"
         emit VEC_INF_ACCOUNTS_SCRIPT "$LLMHUB_ACCOUNTS_SCRIPT"
         emit MODEL_CACHE_DIR "$LLMHUB_HF_CACHE"
-        emit COMPILE_CACHE_DIR "$LLMHUB_TORCH_CACHE"
         emit MODEL_STORE_ROOT "$LLMHUB_MODEL_STORE_ROOT"
         emit SYNC_INTERVAL "$LLMHUB_SYNC_INTERVAL"
         emit EXPIRY_CHECK_INTERVAL "$LLMHUB_EXPIRY_CHECK_INTERVAL"
@@ -596,8 +601,18 @@ cmd_deploy() {
     if [ -n "${LLMHUB_KIT_REEXEC:-}" ]; then info "running the kit checked out at ${LLMHUB_KIT_REEXEC:0:9}"
     elif [ -d "${LLMHUB_SRC_DIR}/.git" ]; then run g fetch -q --tags --prune origin
     else run git clone -q "$LLMHUB_REPO" "$LLMHUB_SRC_DIR"; fi
+    local dirty
     if [ "$APPLY" = 1 ]; then
-        [ -z "$(g status --porcelain | head -1)" ] || die "deployment tree is dirty — it must be a clean checkout, not a working copy"
+        # Refuse a dirty checkout: its edits would ship unrecorded. Say what is
+        # dirty and who deployed last, so whoever it blocks need not ask around.
+        dirty="$(g status --porcelain)" || die "git status failed in ${LLMHUB_SRC_DIR}"
+        if [ -n "$dirty" ]; then
+            show_dirty "$dirty"
+            die "deployment tree is dirty — it must be a clean checkout, not a working copy.
+       Check with whoever made these changes, then discard them:
+         git -C ${LLMHUB_SRC_DIR} reset --hard && git -C ${LLMHUB_SRC_DIR} clean -fd
+       To try a branch on this stack, deploy it with --ref <branch>; never edit the checkout."
+        fi
         local rk; rk="$(resolve_ref "$LLMHUB_REF")"; REF_KIND="${rk%% *}"; SHA="${rk##* }"
         [ -z "${LLMHUB_KIT_REEXEC:-}" ] || [ "$SHA" = "$LLMHUB_KIT_REEXEC" ] \
             || die "re-run resolved '${LLMHUB_REF}' to ${SHA:0:9}, not the ${LLMHUB_KIT_REEXEC:0:9} it checked out"
@@ -619,10 +634,16 @@ cmd_deploy() {
         elif [ "$own" != "$(cd "$HERE" && pwd -P)" ] && ! diff -rq "$HERE" "${LLMHUB_SRC_DIR}/infra/delta" >/dev/null 2>&1; then
             warn "rendering with the kit at ${HERE}, which differs from ${SHA:0:9}'s infra/delta"
         fi
-        printf 'ref=%s\nkind=%s\nsha=%s\ndate=%s\nby=%s\n' "$LLMHUB_REF" "$REF_KIND" "$SHA" "$(date -Is)" "$ME" > "$DEPLOYED_FILE"
+        # Under /sw/admin/scripts/impersonate (sudo -u), id -un is always the
+        # service account; SUDO_USER usually names the person behind it. A pointer,
+        # not an audit: it is inherited, so a shared shell can carry someone else's.
+        printf 'ref=%s\nkind=%s\nsha=%s\ndate=%s\nby=%s\n' "$LLMHUB_REF" "$REF_KIND" "$SHA" "$(date -Is)" "${SUDO_USER:+${SUDO_USER} via }${ME}" > "$DEPLOYED_FILE"
         ok "${REF_KIND} ${LLMHUB_REF} → ${SHA:0:9} ($(g log -1 --format='%cs %s' | cut -c1-70))"
     else
         info "would resolve '${LLMHUB_REF}' (tag, branch or commit) and check it out detached"
+        if [ -d "${LLMHUB_SRC_DIR}/.git" ] && dirty="$(g status --porcelain 2>/dev/null)" && [ -n "$dirty" ]; then
+            show_dirty "$dirty"; warn "the checkout is dirty — --apply will refuse it"
+        fi
     fi
 
     step "Runtimes — Python ${LLMHUB_PYTHON_VERSION} via uv, Node ${LLMHUB_NODE_VERSION}, pnpm ${LLMHUB_PNPM_VERSION}"
@@ -897,8 +918,11 @@ cmd_preflight() {
     else info "direct — jobs run as ${ME}"; fi
     step "Inference image and caches"
     [ -d "$LLMHUB_HF_CACHE" ] && ok "HF cache ${LLMHUB_HF_CACHE} ($(ls "$LLMHUB_HF_CACHE" 2>/dev/null | grep -c '^models--') models)" || bad "HF cache ${LLMHUB_HF_CACHE} missing"
-    if [ -d "$LLMHUB_TORCH_CACHE" ]; then [ -w "$LLMHUB_TORCH_CACHE" ] && ok "torch-inductor cache ${LLMHUB_TORCH_CACHE} writable" || bad "torch-inductor cache ${LLMHUB_TORCH_CACHE} NOT writable by ${ME} (ACL: only the service accounts) — vLLM's compile step writes there"
-    else info "torch-inductor cache ${LLMHUB_TORCH_CACHE} will be created by deploy"; fi
+    case ",${LLMHUB_VEC_INF_ENV}," in
+        *',TORCHINDUCTOR_CACHE_DIR=$HOME/'*) ok "torch-inductor cache per user (TORCHINDUCTOR_CACHE_DIR under \$HOME)" ;;
+        *',TORCHINDUCTOR_CACHE_DIR='*) bad "LLMHUB_VEC_INF_ENV sets TORCHINDUCTOR_CACHE_DIR outside \$HOME — nothing is bound there any more, so vLLM 0.19's compile step fails (a local.env override from before the per-user cache?)" ;;
+        *) warn "LLMHUB_VEC_INF_ENV sets no TORCHINDUCTOR_CACHE_DIR — vLLM 0.19 writes Inductor's cache under the compute node's /tmp, so it is neither kept nor per user" ;;
+    esac
     if [ -r "$LLMHUB_VLLM_SIF" ]; then
         local age=$(( ( $(date +%s) - $(stat -c %Y "$LLMHUB_VLLM_SIF") ) / 86400 ))
         [ "$age" -le 180 ] && ok "${LLMHUB_VLLM_SIF} (${age} d old)" || warn "${LLMHUB_VLLM_SIF} is ${age} d old — see README, vLLM image"
