@@ -8,6 +8,7 @@ import {
   upsertPendingDeploymentInvite,
 } from '@/lib/db/queries';
 import { notifyDeploymentAccessGranted } from '@/lib/models/notify-deployment-access';
+import { auditLog } from '@/lib/security/audit-log';
 import { type NextRequest, NextResponse } from 'next/server';
 
 // regex for email validation
@@ -105,6 +106,7 @@ export async function POST(
     const userId = sessionUser?.id;
 
     if (!userId) {
+      auditLog('warn', 'deployment.share_denied', { reason: 'no_session' });
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -129,6 +131,11 @@ export async function POST(
 
     // Only the owner of the deployment may share it.
     if (deployment.userId !== userId) {
+      auditLog('warn', 'deployment.share_denied', {
+        user_id: userId,
+        deployment_id: deploymentId,
+        reason: 'not_owner',
+      });
       return NextResponse.json(
         { error: 'Only the deployment owner can share access.' },
         { status: 403 },
@@ -188,6 +195,11 @@ export async function POST(
           userId: targetUser.id,
           permission: 'user',
         });
+        auditLog('info', 'deployment.access_granted', {
+          user_id: userId,
+          grantee_id: targetUser.id,
+          deployment_id: deploymentId,
+        });
         existingUserIds.add(targetUser.id);
         results.push({ email, status: 'added' });
 
@@ -230,6 +242,11 @@ export async function POST(
       failed: results.filter((r) => r.status === 'failed').length,
     };
 
+    auditLog('info', 'deployment.share_processed', {
+      user_id: userId,
+      deployment_id: deploymentId,
+      ...summary,
+    });
     return NextResponse.json({ results, summary });
   } catch (error) {
     console.error('Error sharing deployment:', error);

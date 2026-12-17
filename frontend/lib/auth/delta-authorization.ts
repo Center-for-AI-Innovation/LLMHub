@@ -1,28 +1,28 @@
 import { APIError } from 'better-auth';
 
 import { getOauthMapfilePath } from '@/lib/auth/config';
-import { isEmailAuthorizedByOauthMapfile } from '@/lib/auth/oauth-mapfile';
+import { isEppnAuthorizedByOauthMapfile } from '@/lib/auth/oauth-mapfile';
+import { auditLog } from '@/lib/security/audit-log';
 
 export const DELTA_UNAUTHORIZED_MESSAGE =
   'Your identity is not authorized to use LLM Hub on this cluster.';
 export const DELTA_UNAUTHORIZED_CODE = 'DELTA_UNAUTHORIZED';
-/** OAuth-style error code shown on the auth error page for new users. */
 export const DELTA_UNAUTHORIZED_OAUTH_ERROR = 'access_denied';
 
-export type AuthHookContext = {
+export type CilogonIdentity = {
+  eppn: string | null;
+  subject: string;
+};
+
+type AuthHookContext = {
   path?: string;
-  redirect: (url: string) => never;
+  redirect: (url: string) => unknown;
   context: {
     baseURL: string;
     options: {
       onAPIError?: {
         errorURL?: string;
       };
-    };
-    internalAdapter: {
-      findUserById: (
-        userId: string,
-      ) => Promise<{ email?: string | null } | null>;
     };
   };
 } | null;
@@ -40,7 +40,7 @@ export type AuthHookContext = {
  * - `session` (session.create.before) runs outside that try/catch, so a thrown
  *   redirect propagates and we can include a human-readable description.
  */
-export type DeltaAuthorizationHook = 'user' | 'session';
+type DeltaAuthorizationHook = 'user' | 'session';
 
 function isOAuthCallbackPath(path: string | undefined) {
   return Boolean(
@@ -49,27 +49,44 @@ function isOAuthCallbackPath(path: string | undefined) {
 }
 
 /**
- * When OAUTH_MAPFILE_PATH is set, require the login email (first-column exact
- * match, with + rewrite for test service accounts) to appear in the mapfile.
+ * When OAUTH_MAPFILE_PATH is set, require the authenticated CILogon ePPN to
+ * match the first column of the mapfile.
  */
-export async function assertDeltaAuthorized(
-  email: string | null | undefined,
+export function assertDeltaAuthorized(
+  identity: CilogonIdentity | undefined,
   ctx: AuthHookContext,
   hook: DeltaAuthorizationHook,
+  userId?: string,
 ) {
   const mapfilePath = getOauthMapfilePath();
   if (!mapfilePath) {
     return;
   }
 
-  if (isEmailAuthorizedByOauthMapfile(email, mapfilePath)) {
+  const eppn = identity?.eppn;
+  if (isEppnAuthorizedByOauthMapfile(eppn, mapfilePath)) {
+    if (hook === 'session' && identity) {
+      auditLog('info', 'auth.mapfile_allowed', {
+        user_id: userId,
+        subject: identity.subject,
+        eppn: identity.eppn,
+      });
+    }
     return;
   }
+
+  auditLog('warn', 'auth.mapfile_denied', {
+    authenticated: Boolean(identity),
+    user_id: userId,
+    subject: identity?.subject,
+    eppn: eppn ?? null,
+    reason: eppn ? 'mapfile_check_failed' : 'missing_eppn',
+  });
 
   if (ctx && isOAuthCallbackPath(ctx.path)) {
     if (hook === 'user') {
       throw new APIError('FORBIDDEN', {
-        message: DELTA_UNAUTHORIZED_OAUTH_ERROR,
+        message: 'unauthorized',
         code: DELTA_UNAUTHORIZED_CODE,
       });
     }

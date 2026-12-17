@@ -183,6 +183,11 @@ def _launch_model(
         db_deployment = model_service.launch_model(db=db, deployment=deployment)
     except LaunchRefused as exc:
         # Nothing was submitted, so nothing is recorded.
+        logger.warning(
+            "[security] event=deployment.launch_refused user_id=%s model_id=%r",
+            deployment.userId,
+            deployment.modelId or deployment.modelName,
+        )
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from exc

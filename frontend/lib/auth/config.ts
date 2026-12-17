@@ -2,7 +2,7 @@ export const DEFAULT_APP_URL = 'http://localhost:3000';
 export const DEFAULT_CILOGON_DISCOVERY_URL =
   'https://cilogon.org/.well-known/openid-configuration';
 export const DEFAULT_CILOGON_SKIN = 'illinois-chat';
-/** Default Delta grid-security oauth mapfile (CILogon email → cluster login). */
+/** Default Delta grid-security oauth mapfile (CILogon ePPN → cluster login). */
 export const DEFAULT_OAUTH_MAPFILE_PATH = '/sw/grid-security/oauth-mapfile';
 const DEFAULT_LOCAL_ALLOWED_HOSTS = [
   'localhost:3000',

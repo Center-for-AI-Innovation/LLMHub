@@ -323,7 +323,11 @@ class BackgroundService:
 
                 for deployment in expired_deployments:
                     try:
-                        logger.info(f"Shutting down expired deployment {deployment.id}")
+                        logger.info(
+                            "[security] event=deployment.expiration_stop_requested "
+                            "deployment_id=%s",
+                            deployment.id,
+                        )
                         # Use the model service to shut down the deployment, which will also release resources
                         updated = self.model_service.shutdown_deployment(
                             db, deployment.id

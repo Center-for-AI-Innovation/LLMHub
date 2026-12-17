@@ -3,50 +3,22 @@ import { readFileSync, statSync } from 'node:fs';
 /**
  * Delta oauth-mapfile lines look like:
  *   "user@ncsa.illinois.edu" netid
- * Only the quoted email (first column) is used for authorization.
+ * The quoted ePPN (first column) authorizes sign-in; the second column is the
+ * cluster login that ePPN maps to.
  */
-const MAPFILE_LINE_RE = /^"([^"]+)"\s+\S+/;
+const MAPFILE_LINE_RE = /^"([^"]+)"\s+(\S+)/;
 
 type MapfileCache = {
   path: string;
   mtimeMs: number;
-  emails: Set<string>;
+  entries: Map<string, string>;
 };
 
 let cache: MapfileCache | null = null;
 
-/**
- * Normalize a login email for oauth-mapfile lookup.
- *
- * Exact match against the first column for normal identities. Impersonation
- * test addresses such as `rohan13+svcllmhubrohan13@ncsa.illinois.edu` rewrite
- * to the suffix after `+` (same rule as model launch), so the mapfile entry
- * `"svcllmhubrohan13@ncsa.illinois.edu"` authorizes them.
- */
-export function emailForOauthMapfileMatch(email: string): string {
-  const trimmed = email.trim();
-  const atIndex = trimmed.lastIndexOf('@');
-  if (atIndex <= 0) {
-    return trimmed;
-  }
-
-  const localPart = trimmed.slice(0, atIndex);
-  const domain = trimmed.slice(atIndex + 1);
-  const plusIndex = localPart.lastIndexOf('+');
-  if (plusIndex === -1) {
-    return trimmed;
-  }
-
-  const suffix = localPart.slice(plusIndex + 1).trim();
-  if (!suffix) {
-    return trimmed;
-  }
-
-  return `${suffix}@${domain}`;
-}
-
-export function parseOauthMapfileEmails(contents: string): Set<string> {
-  const emails = new Set<string>();
+/** Parse mapfile lines into an ePPN → cluster login map. */
+export function parseOauthMapfile(contents: string): Map<string, string> {
+  const entries = new Map<string, string>();
 
   for (const line of contents.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -55,46 +27,66 @@ export function parseOauthMapfileEmails(contents: string): Set<string> {
     }
 
     const match = MAPFILE_LINE_RE.exec(trimmed);
-    if (!match?.[1]) {
+    if (!match?.[1] || !match[2]) {
       continue;
     }
 
-    emails.add(match[1]);
+    entries.set(match[1], match[2]);
   }
 
-  return emails;
+  return entries;
 }
 
-function loadOauthMapfileEmails(path: string): Set<string> {
+function loadOauthMapfile(path: string): Map<string, string> {
   const mtimeMs = statSync(path).mtimeMs;
   if (cache?.path === path && cache.mtimeMs === mtimeMs) {
-    return cache.emails;
+    return cache.entries;
   }
 
-  const emails = parseOauthMapfileEmails(readFileSync(path, 'utf8'));
-  cache = { path, mtimeMs, emails };
-  return emails;
+  const entries = parseOauthMapfile(readFileSync(path, 'utf8'));
+  cache = { path, mtimeMs, entries };
+  return entries;
 }
 
 /**
- * Return true when `email` is listed in the mapfile first column (after
- * plus-address normalization). Fail closed if the file cannot be read.
+ * Return true when `eppn` is listed in the mapfile first column.
+ * Fail closed if the file cannot be read.
  */
-export function isEmailAuthorizedByOauthMapfile(
-  email: string | null | undefined,
+export function isEppnAuthorizedByOauthMapfile(
+  eppn: string | null | undefined,
   mapfilePath: string,
 ): boolean {
-  if (!email?.trim()) {
+  const lookupEppn = eppn?.trim();
+  if (!lookupEppn) {
     return false;
   }
 
-  const lookupEmail = emailForOauthMapfileMatch(email);
-
   try {
-    return loadOauthMapfileEmails(mapfilePath).has(lookupEmail);
+    return loadOauthMapfile(mapfilePath).has(lookupEppn);
   } catch (error) {
     console.error(`[oauth-mapfile] Failed to read ${mapfilePath}`, error);
     return false;
+  }
+}
+
+/**
+ * Return the cluster login (second column) the mapfile assigns to `eppn`, or
+ * null when the ePPN is missing, unlisted, or the file cannot be read.
+ */
+export function clusterUsernameForEppn(
+  eppn: string | null | undefined,
+  mapfilePath: string,
+): string | null {
+  const lookupEppn = eppn?.trim();
+  if (!lookupEppn) {
+    return null;
+  }
+
+  try {
+    return loadOauthMapfile(mapfilePath).get(lookupEppn) ?? null;
+  } catch (error) {
+    console.error(`[oauth-mapfile] Failed to read ${mapfilePath}`, error);
+    return null;
   }
 }
 

@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { auth } from '@/app/(auth)/auth';
 import { updateUserApiKey } from '@/lib/db/queries';
 import { hashApiKey } from '@/lib/security/api-keys';
+import { auditLog } from '@/lib/security/audit-log';
 
 const API_KEY_BYTE_LENGTH = 32;
 const API_KEY_TTL_DAYS = 30;
@@ -18,6 +19,7 @@ export async function POST() {
   try {
     const session = await auth();
     if (!session?.user?.id) {
+      auditLog('warn', 'auth.api_key_issue_denied', { reason: 'no_session' });
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -31,6 +33,10 @@ export async function POST() {
       userId: session.user.id,
       apiKeyHash,
       apiKeyExpiresAt,
+    });
+    auditLog('info', 'auth.api_key_issued', {
+      user_id: session.user.id,
+      expires_at: apiKeyExpiresAt.toISOString(),
     });
 
     return NextResponse.json({

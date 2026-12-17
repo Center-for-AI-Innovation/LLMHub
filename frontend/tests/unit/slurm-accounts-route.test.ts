@@ -1,17 +1,79 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-const { authMock } = vi.hoisted(() => ({
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { resetOauthMapfileCacheForTests } from '@/lib/auth/oauth-mapfile';
+
+const { authMock, getUserEppnMock } = vi.hoisted(() => ({
   authMock: vi.fn(),
+  getUserEppnMock: vi.fn(),
 }));
 
 vi.mock('@/app/(auth)/auth', () => ({ auth: authMock }));
+vi.mock('@/lib/db/queries', () => ({ getUserEppn: getUserEppnMock }));
+
+function writeTempMapfile(contents: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'slurm-accounts-route-'));
+  const path = join(dir, 'oauth-mapfile');
+  writeFileSync(path, contents, 'utf8');
+  return path;
+}
 
 import { GET } from '@/app/api/slurm-accounts/route';
 
 describe('GET /api/slurm-accounts', () => {
   beforeEach(() => {
     authMock.mockReset();
+    getUserEppnMock.mockReset();
     vi.unstubAllGlobals();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetOauthMapfileCacheForTests();
+  });
+
+  it('returns 403 when a mapfile is configured and the ePPN is not listed', async () => {
+    vi.stubEnv(
+      'OAUTH_MAPFILE_PATH',
+      writeTempMapfile('"jdoe@access-ci.org" janed\n'),
+    );
+    authMock.mockResolvedValue({
+      user: { id: 'user-1', email: 'alice_13@illinois.edu' },
+    });
+    getUserEppnMock.mockResolvedValue(null);
+
+    const response = await GET();
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: 'Your identity is not mapped to a cluster account.',
+    });
+  });
+
+  it('forwards the mapfile login for the stored ePPN', async () => {
+    vi.stubEnv(
+      'OAUTH_MAPFILE_PATH',
+      writeTempMapfile('"jdoe@access-ci.org" janed\n'),
+    );
+    authMock.mockResolvedValue({
+      user: { id: 'user-1', email: 'jdoe@example.edu' },
+    });
+    getUserEppnMock.mockResolvedValue('jdoe@access-ci.org');
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ accounts: [], defaultAccount: null }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await GET();
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      'clusterUsername=janed',
+    );
   });
 
   it('returns 401 when there is no session', async () => {
