@@ -17,13 +17,17 @@ export default async function RegisterPage({
   }
 
   return (
-    <div className="flex min-h-dvh items-start justify-center bg-background px-4 pt-12 md:items-center md:pt-0">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="flex min-h-dvh items-start justify-center bg-background px-4 pt-12 focus:outline-none md:items-center md:pt-0"
+    >
       <AuthView
         view="SIGN_UP"
         callbackURL={redirectTo}
         redirectTo={redirectTo}
         socialLayout="vertical"
       />
-    </div>
+    </main>
   );
 }

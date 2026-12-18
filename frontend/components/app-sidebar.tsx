@@ -44,7 +44,9 @@ const NAV_ITEMS = [
 export function AppSidebar({ user }: { user: AuthUser | undefined }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { setOpenMobile, open } = useSidebar();
+  const { setOpenMobile, open, isMobile } = useSidebar();
+  // The mobile sheet always shows the full sidebar, never the icon rail.
+  const expanded = open || isMobile;
   const triggerNewChatReset = useNewChat((state) => state.triggerNewChatReset);
   const hasDraftMessages = useNewChat((state) => state.hasDraftMessages);
   const isChatPage = pathname.startsWith('/chat');
@@ -73,12 +75,14 @@ export function AppSidebar({ user }: { user: AuthUser | undefined }) {
     <Sidebar
       variant="sidebar"
       collapsible="icon"
+      role="complementary"
+      aria-label="Sidebar"
       className="border-none flex flex-col min-h-screen"
     >
       <SidebarHeader
-        className={`flex flex-col ${open ? 'gap-2 p-4 pb-2' : 'gap-2 px-3'}`}
+        className={`flex flex-col ${expanded ? 'gap-2 p-4 pb-2' : 'gap-2 px-3'}`}
       >
-        {open ? (
+        {expanded ? (
           <>
             <div className="flex items-center justify-between">
               <BrandMark />
@@ -86,18 +90,20 @@ export function AppSidebar({ user }: { user: AuthUser | undefined }) {
                 <TooltipTrigger asChild>
                   <SidebarTrigger className="size-8 text-sidebar-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground transition-colors ml-auto" />
                 </TooltipTrigger>
-                <TooltipContent side="right">Toggle Sidebar</TooltipContent>
+                <TooltipContent side="right">Toggle navigation</TooltipContent>
               </Tooltip>
             </div>
             <Button
               variant="ghost"
               onClick={handleNewChat}
+                  data-new-chat
               className="flex gap-2 items-center justify-start px-4 py-5 rounded-xl border-none text-sidebar-foreground transition-colors hover:bg-sidebar-hover hover:text-sidebar-hover-foreground"
             >
               <PlusIcon size={18} />
               <span>New Chat</span>
             </Button>
             {showNavItems && (
+            <nav aria-label="Main">
             <SidebarGroup className="p-0">
               <SidebarGroupContent>
                 <SidebarMenu className="gap-0.5">
@@ -123,17 +129,19 @@ export function AppSidebar({ user }: { user: AuthUser | undefined }) {
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
+            </nav>
             )}
           </>
         ) : (
           <div className="flex flex-col items-center gap-2">
             <Link
               href="/"
+              aria-label="LLM Hub home"
               className="flex size-9 items-center justify-center rounded-lg hover:bg-sidebar-hover transition-colors"
             >
               <Image
                 src="https://chat.illinois.edu/media/logo_illinois.png"
-                alt="Illinois Logo"
+                alt=""
                 width={18}
                 height={18}
                 className="rounded-sm"
@@ -143,14 +151,16 @@ export function AppSidebar({ user }: { user: AuthUser | undefined }) {
               <TooltipTrigger asChild>
                 <SidebarTrigger className="size-9 rounded-lg text-sidebar-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground transition-colors [&>svg]:rotate-180" />
               </TooltipTrigger>
-              <TooltipContent side="right">Toggle Sidebar</TooltipContent>
+              <TooltipContent side="right">Toggle navigation</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label="New chat"
                   onClick={handleNewChat}
+                  data-new-chat
                   className="size-9 rounded-lg border-none transition-colors hover:bg-sidebar-hover hover:text-sidebar-hover-foreground"
                 >
                   <PlusIcon size={16} />
@@ -162,9 +172,14 @@ export function AppSidebar({ user }: { user: AuthUser | undefined }) {
         )}
       </SidebarHeader>
 
-      {open ? (
+      {expanded ? (
         <>
-          <SidebarContent className="px-2 pt-1">
+          <SidebarContent
+            role="navigation"
+            aria-label="Chat history"
+            tabIndex={0}
+            className="px-2 pt-1"
+          >
             <SidebarSeparator className="mb-2" />
             <SidebarHistory user={user} />
           </SidebarContent>
@@ -183,7 +198,9 @@ export function AppSidebar({ user }: { user: AuthUser | undefined }) {
       ) : (
         <>
           <SidebarContent className="p-2 flex flex-col items-center gap-1">
-            {showNavItems && NAV_ITEMS.map((item) => {
+            {showNavItems && (
+            <nav aria-label="Main" className="flex flex-col items-center gap-1">
+            {NAV_ITEMS.map((item) => {
               const active = isNavItemActive(item);
               const Icon = item.icon;
               return (
@@ -191,6 +208,7 @@ export function AppSidebar({ user }: { user: AuthUser | undefined }) {
                   <TooltipTrigger asChild>
                     <Link
                       href={item.href}
+                      aria-label={item.label}
                       aria-current={active ? 'page' : undefined}
                       className={`flex size-9 items-center justify-center rounded-lg transition-colors ${
                         active
@@ -205,6 +223,8 @@ export function AppSidebar({ user }: { user: AuthUser | undefined }) {
                 </Tooltip>
               );
             })}
+            </nav>
+            )}
           </SidebarContent>
           <SidebarFooter className="mt-auto p-2 flex flex-col items-center gap-2">
             {!user && isChatPage && (
@@ -214,6 +234,7 @@ export function AppSidebar({ user }: { user: AuthUser | undefined }) {
                     variant="outline"
                     size="icon"
                     className="size-9 rounded-lg"
+                    aria-label="Log in"
                     onClick={() => navigateToLogin(getLoginPath('/chat'))}
                   >
                     <LogInIcon size={14} />

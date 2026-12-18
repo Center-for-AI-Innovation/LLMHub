@@ -8,7 +8,11 @@ export const metadata: Metadata = {
 
 export default function RequestModelPage() {
   return (
-    <div className="container mx-auto flex min-h-screen max-w-2xl flex-col px-4 py-16">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="container mx-auto flex min-h-screen max-w-2xl flex-col px-4 py-16 focus:outline-none"
+    >
       <div className="mb-8">
         <h1 className="text-3xl font-bold tracking-tighter sm:text-4xl md:text-5xl">
           Request a Model
@@ -19,6 +23,6 @@ export default function RequestModelPage() {
         </p>
       </div>
       <RequestModelForm />
-    </div>
+    </main>
   );
 } 

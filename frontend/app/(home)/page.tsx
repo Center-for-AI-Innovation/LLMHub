@@ -42,6 +42,7 @@ export default function LandingPage() {
     >
       <Navbar />
 
+      <main id="main-content" tabIndex={-1} className="focus:outline-none">
       {/* ── Hero ── */}
       <section className="container mx-auto max-w-6xl px-6 pt-20 pb-24 lg:pt-28 lg:pb-32">
         <div className="flex flex-col gap-8 max-w-3xl">
@@ -153,6 +154,8 @@ export default function LandingPage() {
       </section>
 
       {/* ── Footer ── */}
+      </main>
+
       <footer className="border-t border-primary/10 bg-background py-8 mt-auto">
         <div className="container mx-auto max-w-6xl flex flex-col items-center justify-between gap-4 px-6 text-center md:flex-row md:text-left">
           <p

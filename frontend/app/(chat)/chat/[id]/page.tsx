@@ -65,8 +65,8 @@ export default function Page() {
   }, [chatContents, id, isLoading, query, router, session]);
 
   return (
-    <div className="flex flex-col min-h-screen bg-gradient-to-b from-background via-primary/5 to-background rounded-xl">
-      <main className="flex-1 overflow-hidden rounded-xl">
+    <div className="flex flex-col h-full bg-gradient-to-b from-background via-primary/5 to-background rounded-xl">
+      <div className="flex-1 overflow-hidden rounded-xl">
         {hadPendingOnMount ? (
           // Chat row doesn't exist yet — render an empty composer immediately.
           // ChatInner will auto-send the stashed first message and start streaming.
@@ -95,7 +95,7 @@ export default function Page() {
             isReadonly={session?.user?.id !== chatContents.chat.userId}
           />
         )}
-      </main>
+      </div>
     </div>
   );
 }
