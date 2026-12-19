@@ -1,0 +1,237 @@
+# Defaults for the Slinky chart (infra/slinky).
+# Frontend, backend, and Postgres only. vLLM stays off; models are Slurm jobs.
+#
+#   helm upgrade --install llmhub infra/slinky -n slurm-dev
+
+nameOverride: ""
+fullnameOverride: ""
+
+global:
+  imagePullSecrets:
+    - name: registry-pull
+
+publicUrl: http://localhost:3000
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+secrets:
+  existingSecret: ""
+  betterAuthSecret: ""
+  userApiKeyPepper: ""
+  cilogonClientId: ""
+  cilogonClientSecret: ""
+  alwaysOnVllmApiKey: ""
+  openaiApiKey: ""
+  ncsaApiKey: ""
+  s3AccessKeyId: ""
+  s3SecretAccessKey: ""
+
+postgresql:
+  enabled: true
+  image:
+    repository: postgres
+    tag: "17-alpine"
+    pullPolicy: IfNotPresent
+  database: llm_service
+  username: postgres
+  password: ""
+  existingSecret: ""
+  passwordKey: postgres-password
+  persistence:
+    enabled: true
+    storageClass: longhorn
+    accessModes: [ReadWriteOnce]
+    size: 10Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+externalDatabase:
+  host: ""
+  port: 5432
+  database: llm_service
+  username: postgres
+  password: ""
+  existingSecret: ""
+  passwordKey: postgres-password
+  params: ""
+
+migrations:
+  enabled: true
+  command: ["pnpm", "db:migrate"]
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+  resources: {}
+
+backend:
+  replicaCount: 1
+  image:
+    repository: registry.shadow.ncsa.illinois.edu/llmhub-backend
+    tag: slinky
+    pullPolicy: IfNotPresent
+  containerPort: 8000
+  service:
+    type: ClusterIP
+    port: 8000
+  config:
+    API_V1_STR: /api
+    PROJECT_NAME: LLMHub Backend
+    INFRASTRUCTURE: slinky
+    SYNC_INTERVAL: "60"
+    EXPIRY_CHECK_INTERVAL: "300"
+    MODEL_SYNC_INTERVAL: "3600"
+    MAX_DEPLOYMENTS_PER_CYCLE: "10"
+    SMTP_HOST: ""
+    SMTP_PORT: "25"
+    SMTP_FROM: no-reply@illinois.edu
+    SUPPORT_EMAIL: ""
+    SLURM_ACCOUNT: root
+    VEC_INF_ACCOUNT: root
+    VEC_INF_WORK_DIR: /shared/llmhub/work
+    VEC_INF_LOG_DIR: /shared/llmhub/logs
+    VEC_INF_ENV: ""
+    VEC_INF_EXECUTION_MODE: direct
+    VEC_INF_SHARED_WORK_ROOT: /shared/llmhub/logs
+    VEC_INF_IMPERSONATE_PYTHON: ""
+  corsOrigins: []
+  vecInf:
+    environmentYaml: ""
+    modelsYaml: ""
+  # Points vec-inf at the filtered catalog and runtime config on the persistent
+  # /shared PVC so config updates do not require rebuilding the backend image.
+  extraEnv:
+    - name: VEC_INF_MODEL_CONFIG
+      value: /shared/llmhub/cached_model_config.yaml
+    - name: VEC_INF_CONFIG_DIR
+      value: /shared/llmhub/src/backend/config/infrastructures/slinky
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  # sackd in this pod, same pattern as a Slinky login container.
+  # The backend image supplies sbatch/squeue/scancel.
+  slurm:
+    enabled: true
+    confServer: slurm-controller.slurm-dev:6817
+    image:
+      repository: ghcr.io/slinkyproject/login
+      tag: "26.05-ubuntu26.04"
+      pullPolicy: IfNotPresent
+    authSecret: slurm-auth-slurm
+    authSecretKey: slurm.key
+    keyUid: 401
+    keyGid: 401
+    shared:
+      enabled: true
+      claimName: slurm-shared
+      mountPath: /shared
+      readOnly: false
+  podAnnotations: {}
+  podSecurityContext: {}
+  securityContext: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  livenessProbe:
+    httpGet:
+      path: /api/health/
+      port: http
+    initialDelaySeconds: 10
+    periodSeconds: 20
+  readinessProbe:
+    httpGet:
+      path: /api/health/
+      port: http
+    periodSeconds: 10
+
+frontend:
+  replicaCount: 1
+  image:
+    repository: registry.shadow.ncsa.illinois.edu/llmhub-frontend
+    tag: slinky
+    pullPolicy: IfNotPresent
+  containerPort: 3000
+  service:
+    type: ClusterIP
+    port: 3000
+  config:
+    NODE_ENV: production
+    CILOGON_DISCOVERY_URL: https://cilogon.org/.well-known/openid-configuration
+    CILOGON_SKIN: illinois-chat
+    ALWAYS_ON_VLLM_BASE_URL: ""
+    ALWAYS_ON_VLLM_MODEL: ""
+    NCSA_BASE_URL: ""
+    S3_REGION: ""
+    S3_BUCKET: ""
+    S3_ENDPOINT: ""
+    S3_FORCE_PATH_STYLE: ""
+    S3_SIGNED_URL_TTL_SECONDS: ""
+    NEXT_PUBLIC_USE_LOCAL_TEST_DEPLOYMENTS: "false"
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  podAnnotations: {}
+  podSecurityContext: {}
+  securityContext: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  livenessProbe:
+    httpGet:
+      path: /
+      port: http
+    initialDelaySeconds: 20
+    periodSeconds: 20
+  readinessProbe:
+    httpGet:
+      path: /
+      port: http
+    periodSeconds: 10
+
+# Present so the template renders, and left off. This cluster does not run vLLM.
+vllm:
+  enabled: false
+  image:
+    repository: vllm/vllm-openai
+    tag: "v0.19.1"
+    pullPolicy: IfNotPresent
+  model: Qwen/Qwen3.5-2B
+  maxModelLen: 4096
+  dtype: auto
+  gpuMemoryUtilization: 0.9
+  extraArgs: []
+  requireApiKey: true
+  hfTokenSecret: ""
+  service:
+    type: ClusterIP
+    port: 8000
+  cache:
+    enabled: true
+    storageClass: ""
+    size: 50Gi
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: llmhub.example.edu
+  tls: []

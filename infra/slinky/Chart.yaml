@@ -1,0 +1,14 @@
+apiVersion: v2
+name: llmhub
+description: LLMHub on the Slinky cluster — frontend, backend, and PostgreSQL. Model servers are Slurm jobs.
+type: application
+version: 0.1.0
+appVersion: "1.1.0"
+home: https://github.com/Center-for-AI-Innovation/LLMHub
+sources:
+  - https://github.com/Center-for-AI-Innovation/LLMHub
+keywords:
+  - llm
+  - inference
+  - slurm
+  - slinky

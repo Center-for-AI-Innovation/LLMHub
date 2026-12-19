@@ -1,0 +1,20 @@
+Bootstrap: docker
+# RTX PRO 6000 Blackwell (SM120). Stable v0.19.1 is Ampere/Hopper-era and
+# will not run on these GPUs. Prefer a CUDA 13 / Blackwell-capable tag.
+# Override at build time with: apptainer build ... docker://<other-tag>
+From: vllm/vllm-openai:nightly
+
+%labels
+    org.opencontainers.image.title LLMHub vLLM (Slinky)
+    org.opencontainers.image.description vLLM OpenAI server for slurm-dev GPU nodes
+
+%help
+    Built for the Slinky slurm-dev cluster. Consumed by vec-inf as:
+      apptainer exec --nv ... /shared/llmhub/containers/vllm.sif vllm serve ...
+
+%environment
+    export LC_ALL=C.UTF-8
+    export LANG=C.UTF-8
+
+%runscript
+    exec vllm "$@"

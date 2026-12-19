@@ -1,0 +1,396 @@
+# Slinky catalog. One node, untyped GRES gpu:4.
+# Multi-node models are omitted. resource_type is empty so jobs request --gres=gpu:N.
+# vec-inf merges a user catalog onto its package default, which still has num_nodes: 2
+# and fails max_num_nodes: 1. /shared/llmhub/cached_model_config.yaml replaces that default.
+models:
+  c4ai-command-r-08-2024:
+    model_family: c4ai-command-r
+    model_variant: 08-2024
+    model_type: LLM
+    gpus_per_node: 2
+    num_nodes: 1
+    vocab_size: 256000
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --tensor-parallel-size: 2
+      --max-model-len: 32768
+  CodeLlama-7b-Instruct-hf:
+    model_family: CodeLlama
+    model_variant: 7b-Instruct-hf
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 32000
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 16384
+  CodeLlama-13b-Instruct-hf:
+    model_family: CodeLlama
+    model_variant: 13b-Instruct-hf
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 32000
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 16384
+  CodeLlama-34b-Instruct-hf:
+    model_family: CodeLlama
+    model_variant: 34b-Instruct-hf
+    model_type: LLM
+    gpus_per_node: 2
+    num_nodes: 1
+    vocab_size: 32000
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --tensor-parallel-size: 2
+      --max-model-len: 16384
+  gemma-2-2b-it:
+    model_family: gemma-2
+    model_variant: 2b-it
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 256000
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 4096
+  gemma-2-9b-it:
+    model_family: gemma-2
+    model_variant: 9b-it
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 256000
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 4096
+  gemma-2-27b-it:
+    model_family: gemma-2
+    model_variant: 27b-it
+    model_type: LLM
+    gpus_per_node: 2
+    num_nodes: 1
+    vocab_size: 256000
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --tensor-parallel-size: 2
+      --max-model-len: 4096
+  Llama-2-7b-chat-hf:
+    model_family: Llama-2
+    model_variant: 7b-chat-hf
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 32000
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 4096
+  Llama-2-13b-chat-hf:
+    model_family: Llama-2
+    model_variant: 13b-chat-hf
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 32000
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 4096
+  Meta-Llama-3-8B-Instruct:
+    model_family: Meta-Llama-3
+    model_variant: 8B-Instruct
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 128256
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 8192
+  Meta-Llama-3.1-8B-Instruct:
+    model_family: Meta-Llama-3.1
+    model_variant: 8B-Instruct
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 128256
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 131072
+  Mistral-7B-Instruct-v0.3:
+    model_family: Mistral
+    model_variant: 7B-Instruct-v0.3
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 32768
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 32768
+  Phi-3-medium-128k-instruct:
+    model_family: Phi-3
+    model_variant: medium-128k-instruct
+    model_type: LLM
+    gpus_per_node: 2
+    num_nodes: 1
+    vocab_size: 32064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --tensor-parallel-size: 2
+      --max-model-len: 131072
+  Llama-3.2-1B-Instruct:
+    model_family: Llama-3.2
+    model_variant: 1B-Instruct
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 128256
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 131072
+  Llama-3.2-3B-Instruct:
+    model_family: Llama-3.2
+    model_variant: 3B-Instruct
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 128256
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 131072
+  Qwen2.5-0.5B-Instruct:
+    model_family: Qwen2.5
+    model_variant: 0.5B-Instruct
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 32768
+  Qwen2.5-1.5B-Instruct:
+    model_family: Qwen2.5
+    model_variant: 1.5B-Instruct
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 32768
+  Qwen2.5-3B-Instruct:
+    model_family: Qwen2.5
+    model_variant: 3B-Instruct
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 32768
+  Qwen2.5-7B-Instruct:
+    model_family: Qwen2.5
+    model_variant: 7B-Instruct
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 32768
+  Qwen2.5-14B-Instruct:
+    model_family: Qwen2.5
+    model_variant: 14B-Instruct
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 32768
+  Qwen2.5-32B-Instruct:
+    model_family: Qwen2.5
+    model_variant: 32B-Instruct
+    model_type: LLM
+    gpus_per_node: 2
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --tensor-parallel-size: 2
+      --max-model-len: 32768
+  Qwen2.5-Coder-7B-Instruct:
+    model_family: Qwen2.5
+    model_variant: Coder-7B-Instruct
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 32768
+  Qwen3-8B:
+    model_family: Qwen3
+    model_variant: 8B
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 151936
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 40960
+  Qwen3-14B:
+    model_family: Qwen3
+    model_variant: 14B
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 151936
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 40960
+  Qwen3-32B:
+    model_family: Qwen3
+    model_variant: 32B
+    model_type: LLM
+    gpus_per_node: 2
+    num_nodes: 1
+    vocab_size: 151936
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --tensor-parallel-size: 2
+      --max-model-len: 40960
+  QwQ-32B:
+    model_family: QwQ
+    model_variant: 32B
+    model_type: LLM
+    gpus_per_node: 2
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --tensor-parallel-size: 2
+      --max-model-len: 32768
+  DeepSeek-R1-Distill-Qwen-1.5B:
+    model_family: DeepSeek-AI
+    model_variant: Distill-Qwen-1.5B
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 131072
+  DeepSeek-R1-Distill-Qwen-7B:
+    model_family: DeepSeek-AI
+    model_variant: Distill-Qwen-7B
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 131072
+  DeepSeek-R1-Distill-Qwen-14B:
+    model_family: DeepSeek-AI
+    model_variant: Distill-Qwen-14B
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 65536
+  DeepSeek-R1-Distill-Llama-8B:
+    model_family: DeepSeek-AI
+    model_variant: Distill-Llama-8B
+    model_type: LLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 128256
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 131072
+  DeepSeek-R1-Distill-Qwen-32B:
+    model_family: DeepSeek-AI
+    model_variant: Distill-Qwen-32B
+    model_type: LLM
+    gpus_per_node: 2
+    num_nodes: 1
+    vocab_size: 152064
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --tensor-parallel-size: 2
+      --max-model-len: 65536
+  llava-1.5-7b-hf:
+    model_family: llava-1.5
+    model_variant: 7b-hf
+    model_type: VLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 32000
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 4096
+  medgemma-4b-it:
+    model_family: google
+    model_variant: 4b-it
+    model_type: VLM
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 262208
+    time: 08:00:00
+    resource_type: ""
+  bge-base-en-v1.5:
+    model_family: BAAI
+    model_variant: base-en-v1.5
+    model_type: Text_Embedding
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 30522
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 512
+  all-MiniLM-L6-v2:
+    model_family: sentence-transformers
+    model_variant: L6-v2
+    model_type: Text_Embedding
+    gpus_per_node: 1
+    num_nodes: 1
+    vocab_size: 30522
+    time: 08:00:00
+    resource_type: ""
+    vllm_args:
+      --max-model-len: 512
