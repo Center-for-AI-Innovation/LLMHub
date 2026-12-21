@@ -1,0 +1,32 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 47edad8fbcbebad0a27950af41894485ecfc942c..2c405b2791c2d721ca9777b7f33308bc3644e159 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -5575,7 +5575,10 @@ function PasswordInput({
+           type: "button",
+           variant: "ghost",
+           onClick: () => setIsVisible(!isVisible),
+-          children: isVisible ? /* @__PURE__ */ _jsxruntime.jsx.call(void 0, _lucidereact.EyeIcon, {}) : /* @__PURE__ */ _jsxruntime.jsx.call(void 0, _lucidereact.EyeOffIcon, {})
++          // LLMHub patch: name the toggle and report its state (WCAG 4.1.2).
++          "aria-label": "Show password",
++          "aria-pressed": isVisible,
++          children: isVisible ? /* @__PURE__ */ _jsxruntime.jsx.call(void 0, _lucidereact.EyeIcon, { "aria-hidden": true }) : /* @__PURE__ */ _jsxruntime.jsx.call(void 0, _lucidereact.EyeOffIcon, { "aria-hidden": true })
+         }
+       ),
+       /* @__PURE__ */ _jsxruntime.jsx.call(void 0, "style", { children: `
+diff --git a/dist/index.js b/dist/index.js
+index 1a6c70fe0d530188a44735cff3e13b14f31c0203..d5245cbebf0327793c3ef728f05b509c8417bca6 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5575,7 +5575,10 @@ function PasswordInput({
+           type: "button",
+           variant: "ghost",
+           onClick: () => setIsVisible(!isVisible),
+-          children: isVisible ? /* @__PURE__ */ jsx50(EyeIcon, {}) : /* @__PURE__ */ jsx50(EyeOffIcon, {})
++          // LLMHub patch: name the toggle and report its state (WCAG 4.1.2).
++          "aria-label": "Show password",
++          "aria-pressed": isVisible,
++          children: isVisible ? /* @__PURE__ */ jsx50(EyeIcon, { "aria-hidden": true }) : /* @__PURE__ */ jsx50(EyeOffIcon, { "aria-hidden": true })
+         }
+       ),
+       /* @__PURE__ */ jsx50("style", { children: `

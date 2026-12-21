@@ -1,14 +1,12 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
-import { useToast } from '@/components/ui/use-toast';
+import { toast } from '@/lib/toast';
 
 export function RequestModelDialog() {
-  const { toast } = useToast();
 
   function handleRequestClick() {
-    toast({
-      title: 'Coming soon',
+    toast.info('Coming soon', {
       description: 'Requesting new model deployments will be available soon.',
     });
   }
@@ -16,7 +14,7 @@ export function RequestModelDialog() {
   return (
     <Button
       size="lg"
-      className="bg-secondary hover:bg-secondary/90"
+      variant="secondary"
       onClick={handleRequestClick}
     >
       Request New Model

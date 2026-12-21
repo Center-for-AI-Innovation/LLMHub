@@ -34,10 +34,13 @@ function linkCountryOfConcernPhrase(paragraph: string): ReactNode {
       <a
         href={COUNTRY_OF_CONCERN_LINK}
         target="_blank"
-        rel="noreferrer"
-        className="text-status-info hover:underline"
+        rel="noopener noreferrer"
+        // Foreground, not status-info: the blue fell below 4.5:1 on the tinted
+        // notice over the dark card gradient. The underline marks it as a link.
+        className="font-medium text-foreground underline underline-offset-2 hover:decoration-2"
       >
         {LINKED_PHRASE}
+        <span className="sr-only"> (PDF, opens in new tab)</span>
       </a>
       {paragraph.slice(index + LINKED_PHRASE.length)}
     </>
@@ -90,19 +93,22 @@ export function CountryOfConcernNotice({ model }: { model: ModelInfo }) {
     : COUNTRY_OF_CONCERN_PARAGRAPHS;
 
   return (
-    <aside
-      aria-label="Country of Concern notice"
+    // role="note" rather than a labelled <aside>: one landmark per card would
+    // repeat the same landmark name across the grid.
+    <div
+      role="note"
       className="mb-4 flex items-start gap-2 rounded-lg border border-status-neutral/30 bg-status-neutral/10 px-3 py-2"
     >
       <TriangleAlert
         className="mt-px size-3.5 shrink-0 text-status-neutral"
         aria-hidden
       />
-      <div className="flex min-w-0 flex-col gap-1 text-xs leading-snug text-muted-foreground">
+      {/* text-foreground: muted text measured 4.0:1 on this tint over the card gradient. */}
+      <div className="flex min-w-0 flex-col gap-1 text-xs leading-snug text-foreground">
         {paragraphs.map((paragraph) => (
           <p key={paragraph}>{linkCountryOfConcernPhrase(paragraph)}</p>
         ))}
       </div>
-    </aside>
+    </div>
   );
 }

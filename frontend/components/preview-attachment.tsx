@@ -32,9 +32,12 @@ export const PreviewAttachment = ({
         )}
 
         {isUploading && (
-          <div className="animate-spin absolute text-muted-foreground">
-            <LoaderIcon />
-          </div>
+          <>
+            <div className="animate-spin absolute text-muted-foreground">
+              <LoaderIcon />
+            </div>
+            <span className="sr-only">Uploading</span>
+          </>
         )}
       </div>
       <div className="text-xs text-muted-foreground max-w-16 truncate">{name}</div>

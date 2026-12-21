@@ -2,7 +2,13 @@
 
 import type { ChatRequestOptions, UIMessage } from 'ai';
 import { Button } from './ui/button';
-import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
+import {
+  type Dispatch,
+  type SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Textarea } from './ui/textarea';
 import { deleteTrailingMessages } from '@/app/(chat)/actions';
 import { getTextFromUIMessage } from '@/lib/utils';
@@ -13,10 +19,7 @@ export type MessageEditorProps = {
   setMessages: (
     messages: UIMessage[] | ((messages: UIMessage[]) => UIMessage[]),
   ) => void;
-  sendMessage: (
-    message?: any,
-    options?: ChatRequestOptions,
-  ) => Promise<void>;
+  sendMessage: (message?: any, options?: ChatRequestOptions) => Promise<void>;
 };
 
 export function MessageEditor({
@@ -27,7 +30,9 @@ export function MessageEditor({
 }: MessageEditorProps) {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  const [draftContent, setDraftContent] = useState<string>(getTextFromUIMessage(message));
+  const [draftContent, setDraftContent] = useState<string>(
+    getTextFromUIMessage(message),
+  );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const adjustHeight = () => {
@@ -40,6 +45,9 @@ export function MessageEditor({
   useEffect(() => {
     if (textareaRef.current) {
       adjustHeight();
+      const el = textareaRef.current;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
     }
   }, []);
 
@@ -52,9 +60,16 @@ export function MessageEditor({
     <div className="flex flex-col gap-2 w-full">
       <Textarea
         ref={textareaRef}
-        className="bg-transparent outline-none overflow-hidden resize-none !text-base rounded-xl w-full"
+        className="bg-transparent overflow-y-auto resize-none !text-base rounded-xl w-full"
+        aria-label="Edit message"
         value={draftContent}
         onChange={handleInput}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            setMode('view');
+          }
+        }}
       />
 
       <div className="flex flex-row gap-2 justify-end">

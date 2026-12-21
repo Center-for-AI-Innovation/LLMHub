@@ -6,13 +6,19 @@ import './globals.css';
 import { ReactScan } from '@/components/react-scan';
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://chat.vercel.ai'),
-  title: 'LLM Hub',
-  description: 'Access and deploy state-of-the-art language models for your research and applications.',
+  // Absolute metadata URLs resolve against this deployment's public URL.
+  ...(process.env.BETTER_AUTH_URL && {
+    metadataBase: new URL(process.env.BETTER_AUTH_URL),
+  }),
+  // Each route sets its own title; the template keeps the brand last.
+  title: { default: 'LLM Hub', template: '%s | LLM Hub' },
+  description:
+    'Access and deploy state-of-the-art language models for your research and applications.',
 };
 
 export const viewport = {
-  maximumScale: 1, // Disable auto-zoom on mobile Safari
+  width: 'device-width',
+  initialScale: 1,
 };
 
 const LIGHT_THEME_COLOR = 'hsl(0 0% 100%)';
@@ -52,7 +58,10 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        <link rel="stylesheet" href="https://cdn.brand.illinois.edu/illinois.css" />
+        <link
+          rel="stylesheet"
+          href="https://cdn.brand.illinois.edu/illinois.css"
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: THEME_COLOR_SCRIPT,
@@ -61,9 +70,13 @@ export default async function RootLayout({
       </head>
       <ReactScan />
       <body className="antialiased">
-        <Providers isCilogonEnabled={cilogonEnabled}>
-          {children}
-        </Providers>
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[100] focus:rounded focus:bg-background focus:px-3 focus:py-2 focus:text-foreground focus:ring-2 focus:ring-ring"
+        >
+          Skip to main content
+        </a>
+        <Providers isCilogonEnabled={cilogonEnabled}>{children}</Providers>
       </body>
     </html>
   );

@@ -17,14 +17,17 @@ import { BrandMark } from '@/components/brand-mark';
 import { getLoginPath } from '@/lib/auth/paths';
 import { navigateToLogin } from '@/lib/auth/navigation';
 import Link from 'next/link';
-import { UserInitialsAvatar } from '@/components/user-initials-avatar';
+import {
+  UserInitialsAvatar,
+  getUserInitials,
+} from '@/components/user-initials-avatar';
 
 function NavbarInner() {
   const pathname = usePathname();
   const { data: session } = useSession();
   const signOut = useSignOut();
   const isChatPage = pathname.startsWith('/chat');
-  const router = useRouter(); 
+  const router = useRouter();
   return (
     <header className="relative z-50 border-b border-primary/10 bg-background/50 backdrop-blur-xl">
       <div className="container mx-auto flex h-16 items-center px-6">
@@ -42,11 +45,12 @@ function NavbarInner() {
                     <button
                       type="button"
                       title={session.user.email ?? undefined}
-                      aria-label={
+                      // Starts with the visible initials, so voice users can say them.
+                      aria-label={`${getUserInitials(session.user.name, session.user.email)}, account menu${
                         session.user.email
-                          ? `Account menu, signed in as ${session.user.email}`
-                          : 'Account menu'
-                      }
+                          ? `, signed in as ${session.user.email}`
+                          : ''
+                      }`}
                       className="flex items-center rounded-full transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     >
                       <UserInitialsAvatar
@@ -96,11 +100,13 @@ function NavbarInner() {
 
 export function Navbar() {
   return (
-    <Suspense fallback={
-      <header className="relative z-50 border-b border-primary/10 bg-background/50 backdrop-blur-xl">
-        <div className="container mx-auto flex h-16 items-center px-6" />
-      </header>
-    }>
+    <Suspense
+      fallback={
+        <header className="relative z-50 border-b border-primary/10 bg-background/50 backdrop-blur-xl">
+          <div className="container mx-auto flex h-16 items-center px-6" />
+        </header>
+      }
+    >
       <NavbarInner />
     </Suspense>
   );

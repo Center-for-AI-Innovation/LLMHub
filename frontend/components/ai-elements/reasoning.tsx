@@ -9,7 +9,7 @@ import {
 import { cn } from "@/lib/utils";
 import { BrainIcon, ChevronDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
-import { createContext, memo, useContext, useEffect, useState } from "react";
+import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 
 type ReasoningContextValue = {
@@ -62,6 +62,10 @@ export const Reasoning = memo(
     });
 
     const [hasAutoClosed, setHasAutoClosed] = useState(false);
+    // Auto-close is skipped once the user has opened or closed the panel
+    // themselves, and while keyboard or screen reader focus is inside it.
+    const userToggledRef = useRef(false);
+    const rootRef = useRef<HTMLDivElement>(null);
     const [startTime, setStartTime] = useState<number | null>(null);
 
     // Track duration when streaming starts and ends
@@ -81,7 +85,10 @@ export const Reasoning = memo(
       if (defaultOpen && !isStreaming && isOpen && !hasAutoClosed) {
         // Add a small delay before closing to allow user to see the content
         const timer = setTimeout(() => {
-          setIsOpen(false);
+          const focusInside = rootRef.current?.contains(document.activeElement);
+          if (!userToggledRef.current && !focusInside) {
+            setIsOpen(false);
+          }
           setHasAutoClosed(true);
         }, AUTO_CLOSE_DELAY);
 
@@ -90,6 +97,7 @@ export const Reasoning = memo(
     }, [isStreaming, isOpen, defaultOpen, setIsOpen, hasAutoClosed]);
 
     const handleOpenChange = (newOpen: boolean) => {
+      userToggledRef.current = true;
       setIsOpen(newOpen);
     };
 
@@ -98,6 +106,7 @@ export const Reasoning = memo(
         value={{ isStreaming, isOpen, setIsOpen, duration }}
       >
         <Collapsible
+          ref={rootRef}
           className={cn("not-prose mb-4", className)}
           onOpenChange={handleOpenChange}
           open={isOpen}

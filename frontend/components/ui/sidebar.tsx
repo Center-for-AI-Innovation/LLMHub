@@ -10,7 +10,12 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
-import { Sheet, SheetContent } from '@/components/ui/sheet';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Tooltip,
@@ -91,11 +96,15 @@ const SidebarProvider = React.forwardRef<
 
     // Helper to toggle the sidebar.
     const toggleSidebarRef = React.useRef<() => void>(() => {});
-    toggleSidebarRef.current = () => {
-      return isMobile
-        ? setOpenMobile((open) => !open)
-        : setOpen((open) => !open);
-    };
+    // Kept in a ref (updated after render) so the keyboard listener below
+    // always calls the latest version without re-subscribing.
+    React.useEffect(() => {
+      toggleSidebarRef.current = () => {
+        return isMobile
+          ? setOpenMobile((open) => !open)
+          : setOpen((open) => !open);
+      };
+    });
 
     const toggleSidebar = () => toggleSidebarRef.current();
 
@@ -178,6 +187,9 @@ const Sidebar = React.forwardRef<
     ref,
   ) => {
     const { isMobile, state, openMobile, setOpenMobile, width } = useSidebar();
+    // The mobile sheet has no SheetTrigger, so Radix can't return focus on
+    // close by itself. Remember whatever opened it and focus that instead.
+    const mobileOpenerRef = React.useRef<HTMLElement | null>(null);
 
     if (collapsible === 'none') {
       return (
@@ -207,7 +219,26 @@ const Sidebar = React.forwardRef<
               } as React.CSSProperties
             }
             side={side}
+            onOpenAutoFocus={() => {
+              const opener = document.activeElement;
+              mobileOpenerRef.current =
+                opener instanceof HTMLElement && opener !== document.body
+                  ? opener
+                  : null;
+            }}
+            onCloseAutoFocus={(event) => {
+              const opener = mobileOpenerRef.current;
+              mobileOpenerRef.current = null;
+              if (opener?.isConnected) {
+                event.preventDefault();
+                opener.focus();
+              }
+            }}
           >
+            <SheetTitle className="sr-only">Navigation</SheetTitle>
+            <SheetDescription className="sr-only">
+              Site navigation and chat history
+            </SheetDescription>
             <div className="flex h-full w-full flex-col">{children}</div>
           </SheetContent>
         </Sheet>
@@ -275,12 +306,13 @@ const SidebarTrigger = React.forwardRef<
   React.ElementRef<typeof Button>,
   React.ComponentProps<typeof Button>
 >(({ className, onClick, ...props }, ref) => {
-  const { toggleSidebar } = useSidebar();
+  const { toggleSidebar, isMobile, open, openMobile } = useSidebar();
 
   return (
     <Button
       ref={ref}
       data-sidebar="trigger"
+      aria-expanded={isMobile ? openMobile : open}
       variant="ghost"
       size="icon"
       className={cn('h-7 w-7', className)}
@@ -291,74 +323,11 @@ const SidebarTrigger = React.forwardRef<
       {...props}
     >
       <PanelLeft />
-      <span className="sr-only">Toggle Sidebar</span>
+      <span className="sr-only">Toggle navigation</span>
     </Button>
   );
 });
 SidebarTrigger.displayName = 'SidebarTrigger';
-
-const SidebarRail = React.forwardRef<
-  HTMLButtonElement,
-  React.ComponentProps<'button'>
->(({ className, ...props }, ref) => {
-  const { toggleSidebar, setWidth, width } = useSidebar();
-  const railRef = React.useRef<HTMLButtonElement>(null);
-  const isDragging = React.useRef(false);
-  const startX = React.useRef(0);
-  const startWidth = React.useRef(0);
-
-  const handleMouseDown = (e: React.MouseEvent<HTMLButtonElement>) => {
-    isDragging.current = true;
-    startX.current = e.clientX;
-    startWidth.current = parseInt(width);
-    
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
-    
-    document.addEventListener('mousemove', handleMouseMove);
-    document.addEventListener('mouseup', handleMouseUp);
-  };
-
-  const handleMouseMove = (e: MouseEvent) => {
-    if (!isDragging.current) return;
-    
-    const delta = e.clientX - startX.current;
-    const newWidth = Math.max(256, Math.min(640, startWidth.current + delta));
-    setWidth(`${newWidth}px`);
-  };
-
-  const handleMouseUp = () => {
-    isDragging.current = false;
-    document.body.style.cursor = '';
-    document.body.style.userSelect = '';
-    
-    document.removeEventListener('mousemove', handleMouseMove);
-    document.removeEventListener('mouseup', handleMouseUp);
-  };
-
-  return (
-    <button
-      ref={ref}
-      data-sidebar="rail"
-      aria-label="Toggle Sidebar"
-      tabIndex={-1}
-      onMouseDown={handleMouseDown}
-      onClick={toggleSidebar}
-      title="Toggle Sidebar"
-      className={cn(
-        'absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] hover:after:bg-sidebar-border group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:flex',
-        '[[data-side=left]_&]:cursor-w-resize [[data-side=right]_&]:cursor-e-resize',
-        '[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize',
-        'group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full group-data-[collapsible=offcanvas]:hover:bg-sidebar',
-        '[[data-side=left][data-collapsible=offcanvas]_&]:-right-2',
-        '[[data-side=right][data-collapsible=offcanvas]_&]:-left-2',
-        className,
-      )}
-      {...props}
-    />
-  );
-});
-SidebarRail.displayName = 'SidebarRail';
 
 const SidebarInset = React.forwardRef<
   HTMLDivElement,
@@ -367,8 +336,10 @@ const SidebarInset = React.forwardRef<
   return (
     <main
       ref={ref}
+      id="main-content"
+      tabIndex={-1}
       className={cn(
-        'relative flex min-h-svh flex-1 flex-col bg-background',
+        'relative flex min-h-svh flex-1 flex-col bg-background focus:outline-none',
         'peer-data-[variant=inset]:min-h-[calc(100svh-theme(spacing.4))] md:peer-data-[variant=inset]:m-2 md:peer-data-[state=collapsed]:peer-data-[variant=inset]:ml-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl',
         className,
       )}
@@ -450,7 +421,7 @@ const SidebarContent = React.forwardRef<
       ref={ref}
       data-sidebar="content"
       className={cn(
-        'flex min-h-0 flex-1 flex-col gap-2 overflow-auto scrollbar-thin scrollbar-thumb-primary/10 hover:scrollbar-thumb-primary/20 scrollbar-track-transparent group-data-[collapsible=icon]:overflow-hidden',
+        'flex min-h-0 flex-1 flex-col gap-2 overflow-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring scrollbar-thin scrollbar-thumb-primary/10 hover:scrollbar-thumb-primary/20 scrollbar-track-transparent group-data-[collapsible=icon]:overflow-hidden',
         className,
       )}
       {...props}
@@ -608,6 +579,7 @@ const SidebarMenuButton = React.forwardRef<
         data-sidebar="menu-button"
         data-size={size}
         data-active={isActive}
+        aria-current={isActive ? 'page' : undefined}
         className={cn(sidebarMenuButtonVariants({ variant, size }), className)}
         {...props}
       />
@@ -696,12 +668,10 @@ const SidebarMenuSkeleton = React.forwardRef<
     showIcon?: boolean;
   }
 >(({ className, showIcon = false, ...props }, ref) => {
-  // Random width between 50 to 90%.
-  const widthRef = React.useRef<string | null>(null);
-  if (!widthRef.current) {
-    widthRef.current = `${Math.floor(Math.random() * 40) + 50}%`;
-  }
-  const width = widthRef.current;
+  // Random width between 50 to 90%, chosen once per mount.
+  const [width] = React.useState(
+    () => `${Math.floor(Math.random() * 40) + 50}%`,
+  );
 
   return (
     <div
@@ -811,7 +781,6 @@ export {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarProvider,
-  SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
   useSidebar,

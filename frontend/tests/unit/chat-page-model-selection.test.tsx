@@ -31,10 +31,6 @@ vi.mock('@/hooks/use-vllm-deployment', () => ({
   getVllmChatEndpoint: (id: string) => `/api/v1/deployment/${id}/chat/completions`,
 }));
 // Heavy UI that is irrelevant to sending from the composer.
-vi.mock('@/components/artifact', () => ({
-  Artifact: () => null,
-  artifactDefinitions: [],
-}));
 vi.mock('@/components/messages', () => ({ Messages: () => null }));
 vi.mock('@/components/model-selector', () => ({
   ModelSelector: (props: { disabled?: boolean }) => {

@@ -34,6 +34,27 @@
 - Design for both light/dark mode.
 - Use existing brand colors and typography.
 
+## Accessibility (WCAG 2.1 AA)
+All UI must be WCAG 2.1 AA compliant. This is not optional.
+Compliance is tested, and the tests must pass: `pnpm lint` (jsx-a11y rules are errors), `pnpm test:a11y` (Playwright + axe on every page; needs a migrated database) and `pnpm test:contrast` (runs in CI). Add new pages and dialogs to the a11y suite in `tests/a11y/`.
+When writing or modifying components:
+
+- ARIA labels: Every interactive element needs an accessible name. Icon-only buttons (close, menu, back, info) require `aria-label` or `<span className="sr-only">`. Never rely on `title` alone.
+- Form labels: Every `<input>`, `<select>` and `<textarea>` needs an associated label: shadcn `<Label htmlFor>` with a matching `id`, or `<FormLabel>` inside `<FormItem>`. Use `className="sr-only"` if the label should not be visible. Placeholder text is not a label.
+- Dialogs: Use the shadcn `Dialog`/`AlertDialog`/`Sheet` components, and always render a `DialogTitle` (wrap it in `sr-only` if it should be hidden), so the dialog is labelled. Close buttons need an accessible name ("Close").
+- Dynamic content: Use `aria-live="polite"` (or `role="log"`) for areas updated without a page load (chat messages, status results). For error and success feedback use the `toast` from `@/lib/toast`, not `sonner` directly, or `role="alert"` for inline errors.
+- Keyboard access: Put click handlers on a native `<button>` or `<a>`/`<Link>`. If that is impossible, the element needs `tabIndex={0}`, a role, and an `onKeyDown` handler for Enter and Space. Anything shown on hover must also show on `:focus-visible` (`group-focus-within:`).
+- Colour contrast: Normal text needs 4.5:1, large text and UI components 3:1, in both light and dark mode, including text over gradients. Use the theme colour tokens; check any new colour with a contrast checker.
+- Headings: Each page has one `<h1>` and headings do not skip levels (h1 → h2 → h3). Every page sets a unique `title` in its metadata.
+- Tables: Data tables need a `<caption>` (`sr-only` if needed). Empty header cells for action columns need `<span className="sr-only">Actions</span>`.
+- Emoji and icons as content: Wrap meaningful emoji in `<span role="img" aria-label="description">`; give decorative icons `aria-hidden="true"`.
+- Skip navigation: `app/layout.tsx` renders a "Skip to main content" link to `#main-content`. Do not remove it, and keep that `id` on each layout's `<main>`.
+- Timed content: Auto-dismissing content must be at least 20 seconds and pause on hover and focus (WCAG 2.2.1). Error toasts from `@/lib/toast` stay until dismissed.
+- Overflow: Never use `overflow-hidden` on scrollable content containers; use `overflow-auto` so content is not clipped at 200% zoom or 320px width.
+- Focus management: After content changes without a page load (loading data, deleting items, closing a dialog), move focus to a logical target such as an input or the next action button.
+- Active/selected state: Never convey state by colour alone. Combine it with a border, icon or weight, and `aria-selected`, `aria-current` or `aria-pressed`.
+- Motion: Respect `prefers-reduced-motion`. `app/globals.css` and `<MotionConfig reducedMotion="user">` in `components/providers.tsx` handle CSS and framer-motion; JS-driven scrolling or animation must check it too (see `lib/utils.ts`).
+
 ## Testing Guidelines
 - `pnpm test`: run the Vitest unit suite (`tests/unit/`, `*.test.ts`).
 - Additional quality gates: `pnpm lint` and `pnpm build`.

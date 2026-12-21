@@ -3,12 +3,11 @@
 import { isToday, isYesterday, subMonths, subWeeks } from 'date-fns';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
-import { memo, useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { memo, useId, useRef, useState } from 'react';
+import { toast } from '@/lib/toast';
 
 import type { AuthUser } from '@/lib/auth/types';
 import {
-  CheckCircleFillIcon,
   GlobeIcon,
   LockIcon,
   MoreHorizontalIcon,
@@ -30,6 +29,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuPortal,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -38,6 +39,7 @@ import {
 import {
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuAction,
   SidebarMenuButton,
@@ -50,7 +52,10 @@ import type { Chat } from '@/lib/db/schema';
 import { cn } from '@/lib/utils';
 import { useChatVisibility } from '@/hooks/use-chat-visibility';
 import { useChatHistory, useDeleteChat } from '@/hooks/use-chat';
-import { useQueryClient } from '@tanstack/react-query';
+import type { VisibilityType } from '@/lib/chat-visibility';
+
+// Shared with the contrast harness, so it checks the classes this component really uses.
+export const SIDEBAR_GROUP_HEADING_CLASS = 'font-normal text-muted-foreground';
 
 type GroupedChats = {
   today: Chat[];
@@ -79,7 +84,12 @@ const PureChatItem = ({
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={isActive}>
-        <Link href={`/chat/${chat.id}`} onClick={() => setOpenMobile(false)}>
+        <Link
+          href={`/chat/${chat.id}`}
+          title={chat.title}
+          data-chat-link={chat.id}
+          onClick={() => setOpenMobile(false)}
+        >
           <span>{chat.title}</span>
         </Link>
       </SidebarMenuButton>
@@ -91,7 +101,7 @@ const PureChatItem = ({
             showOnHover={!isActive}
           >
             <MoreHorizontalIcon />
-            <span className="sr-only">More</span>
+            <span className="sr-only">More options for {chat.title}</span>
           </SidebarMenuAction>
         </DropdownMenuTrigger>
 
@@ -105,38 +115,27 @@ const PureChatItem = ({
             </DropdownMenuSubTrigger>
             <DropdownMenuPortal>
               <DropdownMenuSubContent>
-                <DropdownMenuItem
-                  className={cn(
-                    'cursor-pointer flex-row justify-between',
-                    sidebarDropdownItemClassName,
-                  )}
-                  onClick={() => {
-                    setVisibilityType('private');
-                  }}
+                <DropdownMenuRadioGroup
+                  value={visibilityType}
+                  onValueChange={(value) =>
+                    setVisibilityType(value as VisibilityType)
+                  }
                 >
-                  <div className="flex flex-row gap-2 items-center">
+                  <DropdownMenuRadioItem
+                    value="private"
+                    className={cn('cursor-pointer', sidebarDropdownItemClassName)}
+                  >
                     <LockIcon size={12} />
-                    <span>Private</span>
-                  </div>
-                  {visibilityType === 'private' ? (
-                    <CheckCircleFillIcon />
-                  ) : null}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className={cn(
-                    'cursor-pointer flex-row justify-between',
-                    sidebarDropdownItemClassName,
-                  )}
-                  onClick={() => {
-                    setVisibilityType('public');
-                  }}
-                >
-                  <div className="flex flex-row gap-2 items-center">
+                    <span className="ml-2">Private</span>
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem
+                    value="public"
+                    className={cn('cursor-pointer', sidebarDropdownItemClassName)}
+                  >
                     <GlobeIcon />
-                    <span>Public</span>
-                  </div>
-                  {visibilityType === 'public' ? <CheckCircleFillIcon /> : null}
-                </DropdownMenuItem>
+                    <span className="ml-2">Public</span>
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
               </DropdownMenuSubContent>
             </DropdownMenuPortal>
           </DropdownMenuSub>
@@ -163,33 +162,35 @@ export function SidebarHistory({ user }: { user: AuthUser | undefined }) {
   const { setOpenMobile } = useSidebar();
   const { id } = useParams();
   const pathname = usePathname();
-  const queryClient = useQueryClient();
   
   const {
     data: history,
     isLoading,
   } = useChatHistory(!!user);
   
-  // Prevent refetching history when just navigating between chats
-  useEffect(() => {
-    // When the active chat ID changes, don't refetch - just update the UI
-    // This prevents unnecessary API calls
-  }, [id]);
-  
   const deleteChat = useDeleteChat();
 
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const router = useRouter();
-  
+  // Where to put focus once the delete dialog closes, since the deleted
+  // item's menu trigger no longer exists.
+  // undefined: nothing pending; null: no neighbour, so focus "New chat".
+  const focusAfterDeleteRef = useRef<string | null | undefined>(undefined);
+  const groupIdPrefix = useId();
+
   const handleDelete = async () => {
     if (!deleteId) return;
-    
+
     deleteChat.mutate(deleteId, {
       onSuccess: () => {
         toast.success('Chat deleted successfully');
+        const ids = history?.map((chat) => chat.id) ?? [];
+        const index = ids.indexOf(deleteId);
+        focusAfterDeleteRef.current =
+          ids[index + 1] ?? ids[index - 1] ?? null;
         setShowDeleteDialog(false);
-        
+
         if (deleteId === id) {
           router.push('/');
         }
@@ -286,124 +287,68 @@ export function SidebarHistory({ user }: { user: AuthUser | undefined }) {
     );
   };
 
+  const groupedChats = history ? groupChatsByDate(history) : null;
+  const groups = groupedChats
+    ? [
+        { key: 'today', label: 'Today', chats: groupedChats.today },
+        { key: 'yesterday', label: 'Yesterday', chats: groupedChats.yesterday },
+        { key: 'lastWeek', label: 'Last 7 days', chats: groupedChats.lastWeek },
+        { key: 'lastMonth', label: 'Last 30 days', chats: groupedChats.lastMonth },
+        { key: 'older', label: 'Older', chats: groupedChats.older },
+      ].filter((group) => group.chats.length > 0)
+    : [];
+
   return (
     <>
-      <SidebarGroup>
-        <SidebarGroupContent>
-          <SidebarMenu>
-            {history &&
-              (() => {
-                const groupedChats = groupChatsByDate(history);
-
-                return (
-                  <>
-                    {groupedChats.today.length > 0 && (
-                      <>
-                        <div className="px-2 py-1 text-xs text-muted-foreground">
-                          Today
-                        </div>
-                        {groupedChats.today.map((chat) => (
-                          <ChatItem
-                            key={chat.id}
-                            chat={chat}
-                            isActive={chat.id === id}
-                            onDelete={(chatId) => {
-                              setDeleteId(chatId);
-                              setShowDeleteDialog(true);
-                            }}
-                            setOpenMobile={setOpenMobile}
-                          />
-                        ))}
-                      </>
-                    )}
-
-                    {groupedChats.yesterday.length > 0 && (
-                      <>
-                        <div className="px-2 py-1 text-xs text-muted-foreground mt-6">
-                          Yesterday
-                        </div>
-                        {groupedChats.yesterday.map((chat) => (
-                          <ChatItem
-                            key={chat.id}
-                            chat={chat}
-                            isActive={chat.id === id}
-                            onDelete={(chatId) => {
-                              setDeleteId(chatId);
-                              setShowDeleteDialog(true);
-                            }}
-                            setOpenMobile={setOpenMobile}
-                          />
-                        ))}
-                      </>
-                    )}
-
-                    {groupedChats.lastWeek.length > 0 && (
-                      <>
-                        <div className="px-2 py-1 text-xs text-muted-foreground mt-6">
-                          Last 7 days
-                        </div>
-                        {groupedChats.lastWeek.map((chat) => (
-                          <ChatItem
-                            key={chat.id}
-                            chat={chat}
-                            isActive={chat.id === id}
-                            onDelete={(chatId) => {
-                              setDeleteId(chatId);
-                              setShowDeleteDialog(true);
-                            }}
-                            setOpenMobile={setOpenMobile}
-                          />
-                        ))}
-                      </>
-                    )}
-
-                    {groupedChats.lastMonth.length > 0 && (
-                      <>
-                        <div className="px-2 py-1 text-xs text-muted-foreground mt-6">
-                          Last 30 days
-                        </div>
-                        {groupedChats.lastMonth.map((chat) => (
-                          <ChatItem
-                            key={chat.id}
-                            chat={chat}
-                            isActive={chat.id === id}
-                            onDelete={(chatId) => {
-                              setDeleteId(chatId);
-                              setShowDeleteDialog(true);
-                            }}
-                            setOpenMobile={setOpenMobile}
-                          />
-                        ))}
-                      </>
-                    )}
-
-                    {groupedChats.older.length > 0 && (
-                      <>
-                        <div className="px-2 py-1 text-xs text-muted-foreground mt-6">
-                          Older
-                        </div>
-                        {groupedChats.older.map((chat) => (
-                          <ChatItem
-                            key={chat.id}
-                            chat={chat}
-                            isActive={chat.id === id}
-                            onDelete={(chatId) => {
-                              setDeleteId(chatId);
-                              setShowDeleteDialog(true);
-                            }}
-                            setOpenMobile={setOpenMobile}
-                          />
-                        ))}
-                      </>
-                    )}
-                  </>
-                );
-              })()}
-          </SidebarMenu>
-        </SidebarGroupContent>
-      </SidebarGroup>
+      {groups.map((group, index) => {
+        const labelId = `${groupIdPrefix}-${group.key}`;
+        return (
+          <SidebarGroup
+            key={group.key}
+            role="group"
+            aria-labelledby={labelId}
+            className={cn('py-0', index > 0 && 'mt-4')}
+          >
+            <SidebarGroupLabel asChild>
+              <h3 id={labelId} className={SIDEBAR_GROUP_HEADING_CLASS}>
+                {group.label}
+              </h3>
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {group.chats.map((chat) => (
+                  <ChatItem
+                    key={chat.id}
+                    chat={chat}
+                    isActive={chat.id === id}
+                    onDelete={(chatId) => {
+                      setDeleteId(chatId);
+                      setShowDeleteDialog(true);
+                    }}
+                    setOpenMobile={setOpenMobile}
+                  />
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        );
+      })}
       <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            const nextId = focusAfterDeleteRef.current;
+            if (nextId === undefined) return;
+            focusAfterDeleteRef.current = undefined;
+            event.preventDefault();
+            const target =
+              (nextId &&
+                document.querySelector<HTMLElement>(
+                  `[data-chat-link="${nextId}"]`,
+                )) ||
+              document.querySelector<HTMLElement>('[data-new-chat]');
+            target?.focus();
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
             <AlertDialogDescription>

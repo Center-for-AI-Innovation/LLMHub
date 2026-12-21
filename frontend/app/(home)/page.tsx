@@ -42,6 +42,7 @@ export default function LandingPage() {
     >
       <Navbar />
 
+      <main id="main-content" tabIndex={-1} className="focus:outline-none">
       {/* ── Hero ── */}
       <section className="container mx-auto max-w-6xl px-6 pt-20 pb-24 lg:pt-28 lg:pb-32">
         <div className="flex flex-col gap-8 max-w-3xl">
@@ -49,7 +50,7 @@ export default function LandingPage() {
           <div className="flex items-center gap-3">
             <div className="h-[2px] w-8 bg-secondary" />
             <span
-              className="text-xs font-bold tracking-[0.2em] uppercase text-secondary"
+              className="text-xs font-bold tracking-[0.2em] uppercase text-secondary-accessible"
               style={{ fontFamily: 'ui-monospace, "SFMono-Regular", Menlo, monospace' }}
             >
               Now in Beta
@@ -138,14 +139,17 @@ export default function LandingPage() {
                 models for your projects.
               </p>
               <div>
-                <Link href="/model-library" prefetch={false}>
-                  <Button
-                    size="lg"
-                    className="bg-secondary hover:bg-secondary/90 text-secondary-foreground h-13 px-8 text-base font-semibold rounded-none"
-                  >
+                {/* One link styled as a button (no <button> inside an <a>), going
+                    where its label says: the request form. */}
+                <Button
+                  asChild
+                  size="lg"
+                  className="bg-secondary hover:bg-secondary-hover text-secondary-foreground h-13 px-8 text-base font-semibold rounded-none"
+                >
+                  <Link href="/request-model" prefetch={false}>
                     Request Your Model
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             </div>
           </div>
@@ -153,6 +157,8 @@ export default function LandingPage() {
       </section>
 
       {/* ── Footer ── */}
+      </main>
+
       <footer className="border-t border-primary/10 bg-background py-8 mt-auto">
         <div className="container mx-auto max-w-6xl flex flex-col items-center justify-between gap-4 px-6 text-center md:flex-row md:text-left">
           <p
@@ -167,7 +173,7 @@ export default function LandingPage() {
               className="text-muted-foreground hover:text-foreground transition-colors"
               aria-label="GitHub"
             >
-              <Github className="size-4" />
+              <Github className="size-4" aria-hidden />
             </Link>
           </div>
         </div>

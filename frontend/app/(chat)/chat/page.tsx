@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Chat } from '@/components/chat';
 import { Loader2 } from 'lucide-react';
 import { useSession } from '@/hooks/use-auth';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { useModelSelector } from '@/hooks/use-model-selector';
 import { useChatModels } from '@/hooks/use-models';
 import { useNewChat } from '@/hooks/use-new-chat';
@@ -118,22 +118,23 @@ export default function ChatPage() {
   // Check authentication
   if (isLoading) {
     return (
-      <div className="flex flex-col min-h-screen bg-gradient-to-b from-background via-primary/5 to-background rounded-xl">
-        <main className="flex-1 overflow-hidden pt-2">
+      <div className="flex flex-col h-full bg-gradient-to-b from-background via-primary/5 to-background rounded-xl">
+        <div className="flex-1 overflow-hidden pt-2">
           <div className="flex flex-col items-center justify-center h-full">
-            <Loader2 className="size-8 animate-spin text-primary" />
-            <p className="mt-2 text-sm text-muted-foreground">
+            <Loader2 className="size-8 animate-spin text-primary" aria-hidden />
+            <p role="status" className="mt-2 text-sm text-muted-foreground">
               Loading chat...
             </p>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col min-h-screen  bg-gradient-to-b from-background via-primary/5 to-background rounded-xl">
-      <main className="flex-1 overflow-hidden rounded-xl">
+    <div className="flex flex-col h-full bg-gradient-to-b from-background via-primary/5 to-background rounded-xl">
+      <h1 className="sr-only">New chat</h1>
+      <div className="flex-1 overflow-hidden rounded-xl">
         <Chat
           resetVersion={resetVersion}
           id="new"
@@ -147,7 +148,7 @@ export default function ChatPage() {
           onGuestLimitReached={handleGuestLimitReached}
           initialPrompt={query || undefined}
         />
-      </main>
+      </div>
     </div>
   );
 }

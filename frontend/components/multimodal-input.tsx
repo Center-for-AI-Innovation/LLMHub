@@ -4,6 +4,7 @@ import type { ChatRequestOptions, UIMessage } from 'ai';
 import cx from 'classnames';
 import type React from 'react';
 import {
+  useId,
   useRef,
   useEffect,
   useState,
@@ -12,8 +13,9 @@ import {
   type ChangeEvent,
   memo,
 } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { useWindowSize } from '@/hooks/use-window-size';
+import { isInitialPageLoad } from '@/lib/initial-location';
 
 import { extractErrorMessage } from '@/lib/chat-client-errors';
 import { sanitizeUIMessages } from '@/lib/utils';
@@ -59,6 +61,19 @@ function PureMultimodalInput({
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { width } = useWindowSize();
+  // This input can render twice (chat and artifact panel), so ids are unique.
+  const hintId = useId();
+
+  // Focus the message box after in-app navigation on desktop, but not on a
+  // fresh page load, where it would skip the skip link and page structure.
+  useEffect(() => {
+    if (
+      !isInitialPageLoad() &&
+      window.matchMedia('(min-width: 768px)').matches
+    ) {
+      textareaRef.current?.focus();
+    }
+  }, []);
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -207,10 +222,19 @@ function PureMultimodalInput({
         multiple
         onChange={handleFileChange}
         tabIndex={-1}
+        aria-hidden="true"
       />
 
+      <p role="status" className="sr-only">
+        {uploadQueue.length > 0
+          ? `Uploading ${uploadQueue.length} ${uploadQueue.length === 1 ? 'file' : 'files'}`
+          : attachments.length > 0
+            ? `${attachments.length} ${attachments.length === 1 ? 'file' : 'files'} attached`
+            : ''}
+      </p>
+
       {(attachments.length > 0 || uploadQueue.length > 0) && (
-        <div className="flex flex-row gap-2 overflow-x-scroll items-end">
+        <div className="flex flex-row gap-2 overflow-x-auto items-end">
           {attachments.map((attachment) => (
             <PreviewAttachment key={attachment.url} attachment={attachment} />
           ))}
@@ -241,13 +265,14 @@ function PureMultimodalInput({
         value={input}
         onChange={handleInput}
         disabled={disabled}
+        aria-label="Message"
+        aria-describedby={hintId}
         className={cx(
-          'min-h-[24px] max-h-[calc(100vh-14rem)] overflow-hidden resize-none rounded-2xl !text-base bg-background pb-12 pt-4 px-4 dark:bg-muted/50 border-0 shadow-[0_2px_6px_rgba(0,0,0,0.05)] dark:shadow-[0_2px_6px_rgba(0,0,0,0.25)] focus-visible:ring-1 focus-visible:ring-accent/50 dark:focus-visible:ring-accent/25',
+          'min-h-[24px] max-h-[calc(100vh-14rem)] overflow-y-auto resize-none rounded-2xl !text-base bg-background pb-12 pt-4 px-4 dark:bg-muted/50 border border-input shadow-[0_2px_6px_rgba(0,0,0,0.05)] dark:shadow-[0_2px_6px_rgba(0,0,0,0.25)]',
           className,
         )
         }
         rows={2}
-        autoFocus
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
@@ -260,6 +285,14 @@ function PureMultimodalInput({
           }
         }}
       />
+
+      <p id={hintId} className="sr-only">
+        {hasNoModels
+          ? 'No models are available to chat with right now.'
+          : disabled
+            ? 'Models are still loading. You can type once they are ready.'
+            : 'Press Enter to send, Shift+Enter for a new line.'}
+      </p>
 
       <div className="absolute bottom-3 left-3 w-fit flex flex-row justify-start">
         <AttachmentsButton
@@ -323,6 +356,7 @@ function PureAttachmentsButton({
       }}
       disabled={isLoading || disabled}
       variant="ghost"
+      aria-label="Attach files"
     >
       <PaperclipIcon size={14} />
     </Button>
@@ -346,6 +380,7 @@ function PureStopButton({
         stop();
         setMessages((messages) => sanitizeUIMessages(messages));
       }}
+      aria-label="Stop generating"
     >
       <StopIcon size={14} />
     </Button>
@@ -375,6 +410,7 @@ function PureSendButton({
         submitForm();
       }}
       disabled={!canSend || uploadQueue.length > 0 || disabled}
+      aria-label="Send message"
     >
       <ArrowUpIcon size={14} />
     </Button>

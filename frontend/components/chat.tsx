@@ -8,16 +8,14 @@ import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
 import { useQueryClient } from '@tanstack/react-query';
 
-import type { Vote, Document } from '@/lib/db/schema';
+import type { Vote } from '@/lib/db/schema';
 import { fetcher, generateUUID } from '@/lib/utils';
 import type { UploadedAttachment } from '@/lib/chat-attachments';
 
-import { Artifact, artifactDefinitions, type ArtifactKind } from './artifact';
 import { MultimodalInput } from './multimodal-input';
 import { Messages } from './messages';
-import type { VisibilityType } from './visibility-selector';
-import { useArtifact, useArtifactSelector, initialArtifactData } from '@/hooks/use-artifact';
-import { toast } from '@/components/ui/use-toast';
+import type { VisibilityType } from '@/lib/chat-visibility';
+import { toast } from '@/lib/toast';
 import {
   isGuestLimitErrorMessage,
   normalizeChatRequestError,
@@ -27,11 +25,9 @@ import {
   getGuestMessageCount,
 } from '@/lib/guest-chat';
 import { useModelSelector } from '@/hooks/use-model-selector';
-import { useDocumentCache } from '@/hooks/use-document-cache';
 import { getVllmChatEndpoint } from '@/hooks/use-vllm-deployment';
 import { useNewChat } from '@/hooks/use-new-chat';
 import { usePendingChat } from '@/hooks/use-pending-chat';
-import type { DataStreamDelta } from '@/lib/ai/data-stream';
 
 const VLLM_DEPLOYMENT_PREFIX = 'vllm-deployment:';
 
@@ -58,15 +54,15 @@ const getApiEndpoint = (model: string) => {
   if (selectedDeploymentId) {
     return getVllmChatEndpoint(selectedDeploymentId);
   }
-  
-  return '/api/chat';
+
+  // Chat models are always the always-on model or a deployment
+  // (/api/chat/models), so anything else falls back to the default.
+  return '/api/public/chat';
 };
 
 const showErrorToast = (message: string) => {
-  toast({
-    title: 'Request failed',
+  toast.error('Request failed', {
     description: message,
-    variant: 'destructive',
   });
 };
 
@@ -88,33 +84,6 @@ const isPrefixOf = (candidate: UIMessage[], full: UIMessage[]): boolean => {
     return target ? areMessagesEquivalent(message, target) : false;
   });
 };
-
-function toStreamDelta(dataPart: any): DataStreamDelta | null {
-  if (!dataPart || typeof dataPart.type !== 'string') return null;
-  if (!dataPart.type.startsWith('data-')) return null;
-
-  const type = dataPart.type.slice('data-'.length) as DataStreamDelta['type'];
-
-  const supportedTypes: Array<DataStreamDelta['type']> = [
-    'text-delta',
-    'code-delta',
-    'sheet-delta',
-    'image-delta',
-    'title',
-    'id',
-    'suggestion',
-    'clear',
-    'finish',
-    'kind',
-  ];
-
-  if (!supportedTypes.includes(type)) return null;
-
-  return {
-    type,
-    content: dataPart.data,
-  };
-}
 
 function getGuestMessageCountFromCookie(): number {
   if (typeof document === 'undefined') {
@@ -146,7 +115,6 @@ function ChatInner({
   apiEndpoint,
   selectedModel,
   initialMessages,
-  initialDocuments,
   initialVotes,
   isTemporaryChat,
   isReadonly,
@@ -160,7 +128,6 @@ function ChatInner({
   apiEndpoint: string;
   selectedModel: string;
   initialMessages: Array<UIMessage>;
-  initialDocuments?: Array<Document>;
   initialVotes?: Array<Vote>;
   isTemporaryChat: boolean;
   isReadonly: boolean;
@@ -177,32 +144,7 @@ function ChatInner({
   const [input, setInput] = useState('');
   const hasAutoSentInitialPrompt = useRef(false);
   const autoSentPendingRef = useRef(false);
-  const isArtifactVisible = useArtifactSelector((state) => state.isVisible);
   const setHasDraftMessages = useNewChat((state) => state.setHasDraftMessages);
-
-  const { artifact, setArtifact, setMetadata } = useArtifact();
-
-  // Initialize document cache with initialDocuments
-  const { addDocuments } = useDocumentCache();
-
-  useEffect(() => {
-    if (initialDocuments?.length) {
-      const documentsByIds = initialDocuments.reduce(
-        (acc, doc) => {
-          if (!acc[doc.id]) {
-            acc[doc.id] = [];
-          }
-          acc[doc.id].push(doc);
-          return acc;
-        },
-        {} as Record<string, Document[]>,
-      );
-
-      Object.entries(documentsByIds).forEach(([docId, docs]) => {
-        addDocuments(docId, docs);
-      });
-    }
-  }, [initialDocuments, addDocuments]);
 
   const routeAwareChatId = useMemo(
     () => `${chatId}:${selectedModel}:${apiEndpoint}`,
@@ -259,65 +201,6 @@ function ChatInner({
     },
     onError: (error) => {
       handleChatRequestError({ error, isGuestMode, onGuestLimitReached });
-    },
-    onData: (dataPart) => {
-      const delta = toStreamDelta(dataPart);
-      if (!delta) return;
-
-      const artifactDefinition = artifactDefinitions.find(
-        (artifactDefinition) => artifactDefinition.kind === artifact.kind,
-      );
-
-      if (artifactDefinition?.onStreamPart) {
-        artifactDefinition.onStreamPart({
-          streamPart: delta,
-          setArtifact,
-          setMetadata,
-        });
-      }
-
-      setArtifact((draftArtifact) => {
-        const next = draftArtifact ?? { ...initialArtifactData, status: 'streaming' };
-
-        switch (delta.type) {
-          case 'id':
-            return {
-              ...next,
-              documentId: delta.content as string,
-              status: 'streaming',
-            };
-
-          case 'title':
-            return {
-              ...next,
-              title: delta.content as string,
-              status: 'streaming',
-            };
-
-          case 'kind':
-            return {
-              ...next,
-              kind: delta.content as ArtifactKind,
-              status: 'streaming',
-            };
-
-          case 'clear':
-            return {
-              ...next,
-              content: '',
-              status: 'streaming',
-            };
-
-          case 'finish':
-            return {
-              ...next,
-              status: 'idle',
-            };
-
-          default:
-            return next;
-        }
-      });
     },
   });
 
@@ -471,7 +354,6 @@ function ChatInner({
               setMessages={setMessages}
               sendMessage={guardedSendMessage}
               isReadonly={isReadonly}
-              isArtifactVisible={isArtifactVisible}
             />
 
             <div className="shrink-0 bg-transparent">
@@ -500,21 +382,6 @@ function ChatInner({
         </div>
       </div>
 
-      <Artifact
-        chatId={chatId}
-        input={input}
-        setInput={setInput}
-        isLoading={isLoading}
-        stop={stop}
-        attachments={attachments}
-        setAttachments={setAttachments}
-        sendMessage={guardedSendMessage}
-        messages={messages}
-        setMessages={setMessages}
-        votes={votes}
-        isReadonly={isReadonly}
-        initialDocuments={initialDocuments}
-      />
     </>
   );
 }
@@ -523,7 +390,6 @@ export function Chat({
   id,
   initialMessages,
   initialVotes,
-  initialDocuments,
   selectedVisibilityType: _selectedVisibilityType,
   isReadonly,
   isGuestMode = false,
@@ -537,7 +403,6 @@ export function Chat({
   id: string;
   initialMessages: Array<UIMessage>;
   initialVotes?: Array<Vote>;
-  initialDocuments?: Array<Document>;
   selectedVisibilityType: VisibilityType;
   isReadonly: boolean;
   isGuestMode?: boolean;
@@ -586,7 +451,6 @@ export function Chat({
       apiEndpoint={apiEndpoint}
       selectedModel={effectiveSelectedModel}
       initialMessages={initialMessages}
-      initialDocuments={initialDocuments}
       initialVotes={initialVotes}
       isTemporaryChat={isTemporaryChat}
       isReadonly={isReadonly}

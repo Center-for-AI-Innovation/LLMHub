@@ -22,12 +22,16 @@ export default function Page() {
   // render the composer immediately. Using a ref (not a live selector) keeps
   // this value stable for the lifetime of this page mount so that clearing the
   // store after auto-send does not cause a re-fetch or remount mid-stream.
-  const hadPendingOnMount = useRef(!!usePendingChat.getState().pending[id]).current;
+  const hadPendingOnMount = useRef(
+    !!usePendingChat.getState().pending[id],
+  ).current;
 
   // Redirect 'new' to root chat page
   useEffect(() => {
     if (id === 'new') {
-      router.replace(query ? `/chat?query=${encodeURIComponent(query)}` : '/chat');
+      router.replace(
+        query ? `/chat?query=${encodeURIComponent(query)}` : '/chat',
+      );
     }
   }, [id, query, router]);
 
@@ -48,7 +52,11 @@ export default function Page() {
 
   // Handle permissions
   useEffect(() => {
-    if (!isLoading && chatContents && chatContents.chat.visibility === 'private') {
+    if (
+      !isLoading &&
+      chatContents &&
+      chatContents.chat.visibility === 'private'
+    ) {
       if (!session || !session.user) {
         const redirectTo = query
           ? `/chat/${id}?query=${encodeURIComponent(query)}`
@@ -64,9 +72,20 @@ export default function Page() {
     }
   }, [chatContents, id, isLoading, query, router, session]);
 
+  const chatTitle = chatContents?.chat.title?.trim() || 'Chat';
+
+  // Metadata can't depend on client data, so set the tab title once the chat
+  // loads (the layout's "Chat | LLM Hub" shows until then).
+  useEffect(() => {
+    if (chatContents) {
+      document.title = `${chatTitle} | LLM Hub`;
+    }
+  }, [chatContents, chatTitle]);
+
   return (
-    <div className="flex flex-col min-h-screen bg-gradient-to-b from-background via-primary/5 to-background rounded-xl">
-      <main className="flex-1 overflow-hidden rounded-xl">
+    <div className="flex flex-col h-full bg-gradient-to-b from-background via-primary/5 to-background rounded-xl">
+      <h1 className="sr-only">{chatTitle}</h1>
+      <div className="flex-1 overflow-hidden rounded-xl">
         {hadPendingOnMount ? (
           // Chat row doesn't exist yet — render an empty composer immediately.
           // ChatInner will auto-send the stashed first message and start streaming.
@@ -78,24 +97,27 @@ export default function Page() {
           />
         ) : isLoading ? (
           <div className="flex flex-col items-center justify-center h-full">
-            <Loader2 className="size-8 animate-spin text-primary" />
-            <p className="mt-2 text-sm text-muted-foreground">Loading chat...</p>
+            <Loader2 className="size-8 animate-spin text-primary" aria-hidden />
+            <p role="status" className="mt-2 text-sm text-muted-foreground">
+              Loading chat...
+            </p>
           </div>
         ) : error || !chatContents ? (
           <div className="flex flex-col items-center justify-center h-full">
-            <p className="text-muted-foreground">Error: {error?.message || 'Chat not found'}</p>
+            <p role="alert" className="text-muted-foreground">
+              Error: {error?.message || 'Chat not found'}
+            </p>
           </div>
         ) : (
           <Chat
             id={chatContents.chat.id}
             initialMessages={chatContents.messages}
             initialVotes={chatContents.votes}
-            initialDocuments={chatContents.documents}
             selectedVisibilityType={chatContents.chat.visibility}
             isReadonly={session?.user?.id !== chatContents.chat.userId}
           />
         )}
-      </main>
+      </div>
     </div>
   );
 }

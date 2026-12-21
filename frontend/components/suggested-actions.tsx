@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { Button } from './ui/button';
 import type { ChatRequestOptions } from 'ai';
 import { memo } from 'react';
-import { toast } from '@/components/ui/use-toast';
+import { toast } from '@/lib/toast';
 import { extractErrorMessage } from '@/lib/chat-client-errors';
 
 interface SuggestedActionsProps {
@@ -12,10 +12,8 @@ interface SuggestedActionsProps {
 }
 
 const showErrorToast = (message: string) => {
-  toast({
-    title: 'Request failed',
+  toast.error('Request failed', {
     description: message,
-    variant: 'destructive',
   });
 };
 

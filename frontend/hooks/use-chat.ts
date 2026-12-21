@@ -1,8 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { UIMessage } from 'ai';
 import { convertToUIMessages } from '@/lib/utils';
-import type { VisibilityType } from '@/components/visibility-selector';
-import type { Chat, Vote, Document } from '@/lib/db/schema';
+import type { VisibilityType } from '@/lib/chat-visibility';
+import type { Chat, Vote } from '@/lib/db/schema';
 
 // Types for the chat and session data
 export interface ChatData {
@@ -18,7 +18,6 @@ export interface ChatContentsData {
   chat: ChatData;
   messages: UIMessage[];
   votes: Vote[];
-  documents: Document[];
 }
 
 // Fetch chat data
@@ -194,7 +193,6 @@ export function useChatContents(id: string, enabled = true) {
         chat: data.chat,
         messages: convertToUIMessages(data.messages),
         votes: data.votes,
-        documents: data.documents || []
       };
     },
     enabled: enabled && !!id && id !== 'new',

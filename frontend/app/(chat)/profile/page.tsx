@@ -1,9 +1,12 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
 import { auth } from '@/app/(auth)/auth';
 import { getLoginPath } from '@/lib/auth/paths';
 import { getUserApiKeyMetadata } from '@/lib/db/queries';
 import { ApiKeyPanel } from '@/components/user-profile/api-key-panel';
+
+export const metadata: Metadata = { title: 'Profile' };
 
 // TODO: Page needs to have an user profile section
 // Allow user to see list of models they have access to
@@ -22,7 +25,7 @@ export default async function ProfilePage() {
   );
 
   return (
-    <div className="flex flex-col gap-6 px-6 py-8">
+    <div className="flex h-full flex-col gap-6 overflow-y-auto px-6 py-8">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">Profile</h1>
         <p className="text-muted-foreground">

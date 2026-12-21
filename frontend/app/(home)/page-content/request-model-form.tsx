@@ -23,17 +23,20 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useState } from 'react';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 
 const formSchema = z.object({
   name: z.string().min(2, {
     message: 'Name must be at least 2 characters.',
   }),
-  email: z.string().email({
-    message: 'Please enter a valid UIUC email address.',
-  }).endsWith('illinois.edu', {
-    message: 'Please use your UIUC email address.',
-  }),
+  email: z
+    .string()
+    .email({
+      message: 'Please enter a valid UIUC email address.',
+    })
+    .endsWith('illinois.edu', {
+      message: 'Please use your UIUC email address.',
+    }),
   department: z.string().min(2, {
     message: 'Please enter your department.',
   }),
@@ -42,7 +45,8 @@ const formSchema = z.object({
     'Please select a model type.',
   ),
   purpose: z.string().min(50, {
-    message: 'Please provide a detailed description of your use case (minimum 50 characters).',
+    message:
+      'Please provide a detailed description of your use case (minimum 50 characters).',
   }),
   startDate: z.string().min(1, {
     message: 'Please select a start date.',
@@ -55,9 +59,17 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>;
 
+/** Visual marker; the field itself carries aria-required for screen readers. */
+function Required() {
+  return (
+    <span aria-hidden="true" className="ml-0.5 text-destructive-accessible">
+      *
+    </span>
+  );
+}
+
 export function RequestModelForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { toast } = useToast();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -89,16 +101,16 @@ export function RequestModelForm() {
         throw new Error(data.error || 'Something went wrong');
       }
 
-      toast({
-        title: 'Request Submitted',
+      toast.success('Request Submitted', {
         description: 'We will review your request and get back to you soon.',
       });
       form.reset();
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
-        variant: 'destructive',
+      toast.error('Error', {
+        description:
+          error instanceof Error
+            ? error.message
+            : 'Something went wrong. Please try again.',
       });
     } finally {
       setIsSubmitting(false);
@@ -107,15 +119,31 @@ export function RequestModelForm() {
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+      <form
+        onSubmit={form.handleSubmit(onSubmit)}
+        className="space-y-8"
+        noValidate
+      >
+        <p className="text-sm text-muted-foreground">
+          Fields marked <span aria-hidden="true">*</span>
+          <span className="sr-only">with an asterisk</span> are required.
+        </p>
         <FormField
           control={form.control}
           name="name"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Full Name</FormLabel>
+              <FormLabel>
+                Full Name
+                <Required />
+              </FormLabel>
               <FormControl>
-                <Input placeholder="John Doe" {...field} />
+                <Input
+                  placeholder="John Doe"
+                  autoComplete="name"
+                  aria-required="true"
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -127,10 +155,22 @@ export function RequestModelForm() {
           name="email"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>UIUC Email</FormLabel>
+              <FormLabel>
+                UIUC Email
+                <Required />
+              </FormLabel>
               <FormControl>
-                <Input placeholder="netid@illinois.edu" {...field} />
+                <Input
+                  type="email"
+                  placeholder="netid@illinois.edu"
+                  autoComplete="email"
+                  aria-required="true"
+                  {...field}
+                />
               </FormControl>
+              <FormDescription>
+                Must be an illinois.edu address.
+              </FormDescription>
               <FormMessage />
             </FormItem>
           )}
@@ -141,9 +181,16 @@ export function RequestModelForm() {
           name="department"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Department</FormLabel>
+              <FormLabel>
+                Department
+                <Required />
+              </FormLabel>
               <FormControl>
-                <Input placeholder="Computer Science" {...field} />
+                <Input
+                  placeholder="Computer Science"
+                  aria-required="true"
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -155,10 +202,13 @@ export function RequestModelForm() {
           name="modelType"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Model Type</FormLabel>
+              <FormLabel>
+                Model Type
+                <Required />
+              </FormLabel>
               <Select onValueChange={field.onChange} defaultValue={field.value}>
                 <FormControl>
-                  <SelectTrigger>
+                  <SelectTrigger aria-required="true">
                     <SelectValue placeholder="Select a model type" />
                   </SelectTrigger>
                 </FormControl>
@@ -169,7 +219,8 @@ export function RequestModelForm() {
                 </SelectContent>
               </Select>
               <FormDescription>
-                Choose whether you need an existing model, a fine-tuned version, or a custom model.
+                Choose whether you need an existing model, a fine-tuned version,
+                or a custom model.
               </FormDescription>
               <FormMessage />
             </FormItem>
@@ -181,16 +232,21 @@ export function RequestModelForm() {
           name="purpose"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Purpose & Use Case</FormLabel>
+              <FormLabel>
+                Purpose & Use Case
+                <Required />
+              </FormLabel>
               <FormControl>
                 <Textarea
                   placeholder="Please describe your intended use case and requirements..."
                   className="min-h-[100px]"
+                  aria-required="true"
                   {...field}
                 />
               </FormControl>
               <FormDescription>
-                Provide details about your research or application and how you plan to use the model.
+                At least 50 characters. Provide details about your research or
+                application and how you plan to use the model.
               </FormDescription>
               <FormMessage />
             </FormItem>
@@ -203,9 +259,12 @@ export function RequestModelForm() {
             name="startDate"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Start Date</FormLabel>
+                <FormLabel>
+                  Start Date
+                  <Required />
+                </FormLabel>
                 <FormControl>
-                  <Input type="date" {...field} />
+                  <Input type="date" aria-required="true" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -217,9 +276,12 @@ export function RequestModelForm() {
             name="endDate"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>End Date</FormLabel>
+                <FormLabel>
+                  End Date
+                  <Required />
+                </FormLabel>
                 <FormControl>
-                  <Input type="date" {...field} />
+                  <Input type="date" aria-required="true" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -232,7 +294,7 @@ export function RequestModelForm() {
           name="resourceRequirements"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Resource Requirements</FormLabel>
+              <FormLabel>Resource Requirements (optional)</FormLabel>
               <FormControl>
                 <Textarea
                   placeholder="Specify any computational requirements, storage needs, or other resources..."
@@ -241,17 +303,23 @@ export function RequestModelForm() {
                 />
               </FormControl>
               <FormDescription>
-                Optional: Specify any special computational or storage requirements for your model.
+                Any special computational or storage requirements for your
+                model.
               </FormDescription>
               <FormMessage />
             </FormItem>
           )}
         />
 
-        <Button type="submit" className="w-full bg-secondary hover:bg-secondary/90" disabled={isSubmitting}>
+        <Button
+          type="submit"
+          variant="secondary"
+          className="w-full"
+          disabled={isSubmitting}
+        >
           {isSubmitting ? 'Submitting...' : 'Submit Request'}
         </Button>
       </form>
     </Form>
   );
-} 
+}

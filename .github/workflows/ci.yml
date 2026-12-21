@@ -88,6 +88,11 @@ jobs:
     defaults:
       run:
         working-directory: frontend
+    env:
+      # No database: the contrast pages never query it, but lib/db needs a URL
+      # to build. Better Auth refuses to start without a secret.
+      POSTGRES_URL: postgresql://unused:unused@127.0.0.1:1/unused
+      BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
     steps:
       - uses: actions/checkout@v5
       - name: Install pnpm
@@ -104,6 +109,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
+      # Playwright builds and starts the production app itself.
       - name: Contrast check (Playwright + axe)
         run: pnpm test:contrast
       - name: Upload Playwright report
