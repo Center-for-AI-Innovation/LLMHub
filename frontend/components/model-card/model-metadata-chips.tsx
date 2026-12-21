@@ -1,7 +1,18 @@
 import { cn } from '@/lib/utils';
-import { Brain, Cpu, Hash, Calendar, Lock, type LucideIcon } from 'lucide-react';
+import {
+  Brain,
+  Cpu,
+  Hash,
+  Calendar,
+  Lock,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ModelInfo } from '@/hooks/use-models';
-import { modelGpuCount, modelTypeLabel, modelTypeOf } from '@/lib/models/filters';
+import {
+  modelGpuCount,
+  modelTypeLabel,
+  modelTypeOf,
+} from '@/lib/models/filters';
 
 export type ScaleColor = {
   chipClass: string;
@@ -106,10 +117,13 @@ export function GatedChip({ gated }: { gated: string | null | undefined }) {
     <span
       className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium bg-destructive text-destructive-foreground"
       title={info.description}
-      aria-label={`${info.label}: ${info.description}`}
     >
-      <Lock className="size-3 shrink-0 text-destructive-foreground" aria-hidden />
+      <Lock
+        className="size-3 shrink-0 text-destructive-foreground"
+        aria-hidden
+      />
       <span className="font-bold">{info.label}</span>
+      <span className="sr-only">: {info.description}</span>
     </span>
   );
 }
@@ -148,7 +162,9 @@ export function ExpiresChip({ value }: { value: string }) {
       <Calendar className="size-3 shrink-0 text-status-neutral" aria-hidden />
       <span className="opacity-100">Expires</span>
       {/* suppressHydrationWarning because locale-formatted dates differ between server and client */}
-      <span className="font-bold" suppressHydrationWarning>{value}</span>
+      <span className="font-bold" suppressHydrationWarning>
+        {value}
+      </span>
     </span>
   );
 }

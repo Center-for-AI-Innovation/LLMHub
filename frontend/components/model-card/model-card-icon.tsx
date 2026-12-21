@@ -25,7 +25,8 @@ function ModelCardIcon({
       {orgIconPath ? (
         <Image
           src={orgIconPath}
-          alt={displayModelName}
+          // Decorative: the card's heading already names the model.
+          alt=""
           fill
           sizes="48px"
           className={cn(

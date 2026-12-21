@@ -6,12 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RequestModelDialog } from '@/components/request-model-dialog';
 import { ModelLibraryFilters } from '@/components/model-library-filters';
-import {
-  Loader2,
-  RefreshCw,
-  Search,
-  Server,
-} from 'lucide-react';
+import { Loader2, RefreshCw, Search, Server } from 'lucide-react';
 
 import {
   deploymentMatchesModel,
@@ -24,10 +19,7 @@ import {
 
 import { useDebounce } from '@/hooks/use-debounce';
 import { fullWidthButtonClass } from '@/lib/models/utils';
-import {
-  ModelGrid,
-  ModelContext,
-} from '@/components/model-card';
+import { ModelGrid, ModelContext } from '@/components/model-card';
 import { toast } from '@/components/ui/use-toast';
 import { isActiveDeploymentStatus } from '@/lib/models/deployment-status';
 import {
@@ -80,7 +72,8 @@ function ModelLibraryPageInner() {
 
   const { mutate: refreshModels, isPending: isRefreshing } = useRefreshModels();
   const { mutateAsync: launchModelAsync } = useLaunchModel();
-  const { data: launchDefaults, error: launchDefaultsError } = useLaunchDefaults();
+  const { data: launchDefaults, error: launchDefaultsError } =
+    useLaunchDefaults();
 
   const error = modelsError || deploymentsError;
   const isSearching = debouncedSearchQuery.trim() !== '';
@@ -104,6 +97,19 @@ function ModelLibraryPageInner() {
 
   const availableModelIds = availableModels.map((model) => model.id);
 
+  // Announced politely: loading, and how many models a search or filter shows.
+  const resultsAnnouncement = isGridLoading
+    ? 'Loading models'
+    : error
+      ? ''
+      : availableModels.length > 0
+        ? `${availableModels.length} ${availableModels.length === 1 ? 'model' : 'models'} available${
+            isSearching ? ` for “${debouncedSearchQuery}”` : ''
+          }${isFiltered ? ' with these filters' : ''}`
+        : isSearching || isFiltered
+          ? 'No models match'
+          : 'No models available';
+
   async function stableLaunchModel(
     modelId: string,
     huggingfaceId?: string,
@@ -113,11 +119,16 @@ function ModelLibraryPageInner() {
     hfToken?: string,
   ) {
     if (!launchDefaults) {
-      const message = launchDefaultsError instanceof Error
-        ? launchDefaultsError.message
-        : 'Launch configuration unavailable. Please refresh and try again.';
+      const message =
+        launchDefaultsError instanceof Error
+          ? launchDefaultsError.message
+          : 'Launch configuration unavailable. Please refresh and try again.';
       setLaunchError(message);
-      toast({ title: 'Cannot launch model', description: message, variant: 'destructive' });
+      toast({
+        title: 'Cannot launch model',
+        description: message,
+        variant: 'destructive',
+      });
       return;
     }
     setLaunchingModelId(modelId);
@@ -184,8 +195,15 @@ function ModelLibraryPageInner() {
           </div>
         </div>
 
+        <p role="status" className="sr-only">
+          {resultsAnnouncement}
+        </p>
+
         {error ? (
-          <div className="mb-6 p-4 bg-destructive/10 text-destructive-accessible rounded-lg">
+          <div
+            role="alert"
+            className="mb-6 p-4 bg-destructive/10 text-destructive-accessible rounded-lg"
+          >
             {error instanceof Error
               ? error.message
               : 'An error occurred while fetching models'}
@@ -193,7 +211,10 @@ function ModelLibraryPageInner() {
         ) : null}
 
         {launchError ? (
-          <div className="mb-6 p-4 bg-destructive/10 text-destructive-accessible rounded-lg">
+          <div
+            role="alert"
+            className="mb-6 p-4 bg-destructive/10 text-destructive-accessible rounded-lg"
+          >
             {launchError}
           </div>
         ) : null}
@@ -227,7 +248,10 @@ function ModelLibraryPageInner() {
             <label htmlFor="model-search" className="sr-only">
               Search models
             </label>
-            <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+            <Search
+              className="absolute left-2.5 top-2.5 size-4 text-muted-foreground"
+              aria-hidden
+            />
             <Input
               id="model-search"
               type="text"
@@ -237,14 +261,17 @@ function ModelLibraryPageInner() {
               onChange={handleSearchChange}
             />
             {isLoadingModels && isSearching && (
-              <Loader2 className="absolute right-2.5 top-2.5 size-4 animate-spin text-muted-foreground" />
+              <Loader2
+                className="absolute right-2.5 top-2.5 size-4 animate-spin text-muted-foreground"
+                aria-hidden
+              />
             )}
           </div>
         </div>
 
         {isGridLoading ? (
           <div className="flex justify-center items-center h-64">
-            <Loader2 className="size-8 animate-spin text-primary" />
+            <Loader2 className="size-8 animate-spin text-primary" aria-hidden />
           </div>
         ) : availableModels.length > 0 ? (
           <ModelContext.Provider value={modelContextValue}>
@@ -254,12 +281,18 @@ function ModelLibraryPageInner() {
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <h3 className="text-2xl font-medium mb-3">
               {isSearching ? (
-                <>No models match &ldquo;{debouncedSearchQuery}&rdquo; with these filters</>
+                <>
+                  No models match &ldquo;{debouncedSearchQuery}&rdquo; with
+                  these filters
+                </>
               ) : (
                 'No models match these filters'
               )}
             </h3>
-            <Button variant="outline" onClick={() => setFilters(EMPTY_MODEL_FILTERS)}>
+            <Button
+              variant="outline"
+              onClick={() => setFilters(EMPTY_MODEL_FILTERS)}
+            >
               Reset filters
             </Button>
           </div>
@@ -270,8 +303,8 @@ function ModelLibraryPageInner() {
             </div>
             <h3 className="text-2xl font-medium mb-3">No models found</h3>
             <p className="text-muted-foreground max-w-md">
-              No models match &ldquo;{debouncedSearchQuery}&rdquo;. Try a different
-              search term.
+              No models match &ldquo;{debouncedSearchQuery}&rdquo;. Try a
+              different search term.
             </p>
           </div>
         ) : models.length > 0 ? (
