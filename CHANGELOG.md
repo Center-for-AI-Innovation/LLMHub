@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Documentation site: a Responses API page (`docs/api/responses.md`) covering requests, streaming, multi-turn conversations by resending, and the features that need stored responses and aren't supported.
 - `isChatModelType` in `frontend/lib/models/types.ts`: `LLM`, `VLM` or a missing type (the backend's default is `LLM`) can chat. Frontend unit tests cover the chat model list, the Active Models card's Chat button (`frontend/tests/unit/active-model-card.test.tsx`) and `getEndpointKind` for reward models. ([#164](https://github.com/Center-for-AI-Innovation/LLMHub/issues/164))
 - Helm chart for running LLMHub on a local Kubernetes cluster (`infra/helm/llmhub`, tested with kind): PostgreSQL, a Drizzle migration Job, backend, frontend, optional always-on vLLM and ingress, with `values-local.yaml` as a starting point. Local use only; a production chart will follow separately. ([#117](https://github.com/Center-for-AI-Innovation/LLMHub/issues/117))
+- 15 models in the Magic Castle (Radiant) catalog, each on one GPU with a context length sized for 48 GB. Full precision or the maker's own format: Ministral-3-14B-Instruct-2512, Qwen2.5-Coder-14B-Instruct, Mistral-Nemo-Instruct-2407, Qwen3.5-9B, Qwen3-VL-8B-Instruct, Qwen3-4B-Instruct-2507, gemma-4-E4B-it, gemma-4-E2B-it and gpt-oss-20b. 4-bit quantized: Qwen3.8-27B-AWQ-INT4 (a third-party upload, `cyankiwi`), Qwen3.5-35B-A3B-GPTQ-Int4, gemma-4-31B-it-qat-w4a16-ct, Qwen3-32B-AWQ, Qwen2.5-Coder-32B-Instruct-AWQ and Qwen3-30B-A3B-GPTQ-Int4. ([#231](https://github.com/Center-for-AI-Innovation/LLMHub/issues/231), [#245](https://github.com/Center-for-AI-Innovation/LLMHub/pull/245))
 
 ### Changed
 
@@ -73,6 +74,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A blank or whitespace-only `?deployment=` on `/chat` is treated as no deployment, instead of selecting a model with an empty deployment ID that showed a misleading "Model deployment is still initializing" error on send. ([#69](https://github.com/Center-for-AI-Innovation/LLMHub/issues/69))
 - The backend skips notification email when `SMTP_HOST` is empty, instead of trying to connect to nothing, and its status sync ignores the frontend's local test deployments (`resourceAllocation.mode == "local"`), which have no Slurm job. ([#117](https://github.com/Center-for-AI-Innovation/LLMHub/issues/117))
 - `sqlalchemy` is pinned below 2.1, which defaults `postgresql://` to psycopg 3 while the backend ships psycopg2, and the local backend image uses Python 3.11 to match `requires-python`. ([#117](https://github.com/Center-for-AI-Innovation/LLMHub/issues/117))
+- Every model in the Magic Castle (Radiant) catalog sets `hf_model`. Seven had no resolvable Hugging Face repo (the three LLaVA models, Pixtral-12B-2409, Qwen3-8B, Qwen3-14B and Qwen3.5-35B-A3B), so launching them failed unless their weights were already on disk. ([#231](https://github.com/Center-for-AI-Innovation/LLMHub/issues/231), [#245](https://github.com/Center-for-AI-Innovation/LLMHub/pull/245))
 
 ## [1.1.1] - 2026-10-23
 
