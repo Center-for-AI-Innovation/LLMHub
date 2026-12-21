@@ -33,7 +33,7 @@ Frontend, from `frontend/`:
 pnpm lint            # includes jsx-a11y rules, as errors
 pnpm test            # vitest unit tests
 pnpm test:a11y       # Playwright + axe accessibility suite (see below)
-pnpm test:contrast   # only the contrast checks
+pnpm test:contrast   # only the contrast checks (no database needed; CI runs this)
 ```
 
 The accessibility suite (`tests/a11y`, `tests/contrast`) builds and starts the
@@ -44,14 +44,17 @@ toasts and the expanded sidebar. It also checks the skip link, the iPhone 13
 and 320×640 layouts, text spacing and reflow. API responses are mocked, so it
 needs no backend, but it does need:
 
-- a Postgres database in `POSTGRES_URL`; use a throwaway one, since it creates
-  the test account there;
+- a migrated Postgres database in `POSTGRES_URL` (`pnpm db:migrate`); use a
+  throwaway one, since it creates the test account there;
 - email/password sign-in, so leave `CILOGON_CLIENT_ID` empty;
 - browsers: `npx playwright install chromium webkit`, or set
   `PLAYWRIGHT_CHANNEL=chrome` to use installed Google Chrome and
   `A11Y_IPHONE_CHROMIUM=1` to run the iPhone project without WebKit.
 
 Set `PLAYWRIGHT_BASE_URL` to test a server you already started instead.
+
+CI runs only `pnpm test:contrast`, which needs no database; run the full
+suite locally before changing the UI.
 
 axe cannot decide contrast for text over gradients or images, so the suite
 measures it itself (`tests/a11y/gradient-contrast.ts`): it hides all text,
@@ -80,7 +83,7 @@ changed:
 |---|---|---|
 | `backend` | `backend/**` changed | black, isort, flake8 and pytest |
 | `frontend` | `frontend/**` changed | `pnpm lint` and `pnpm test` |
-| `a11y` | `frontend/**` changed | `pnpm test:a11y` against a production build, with a Postgres service |
+| `contrast` | `frontend/**` changed | `pnpm test:contrast` against a production build |
 | `changelog` | every pull request | Fails unless `CHANGELOG.md` changed |
 
 Two other workflows:

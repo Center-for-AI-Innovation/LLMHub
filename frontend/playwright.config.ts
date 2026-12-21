@@ -67,7 +67,10 @@ export default defineConfig({
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
     : {
-        command: `pnpm build && pnpm start --port ${PORT}`,
+        // next build, not pnpm build: that runs the migrations, and the
+        // contrast check (CI) runs with no database. The signed-in a11y specs
+        // need a migrated database: run `pnpm db:migrate` first.
+        command: `pnpm exec next build && pnpm exec next start --port ${PORT}`,
         url: baseURL,
         reuseExistingServer: !process.env.CI,
         timeout: 10 * 60_000,
