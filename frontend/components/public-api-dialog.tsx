@@ -1,9 +1,12 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Braces, Check, Copy, TerminalSquare } from 'lucide-react';
 
-import { useDeploymentModelType, type ModelDeployment } from '@/hooks/use-models';
+import {
+  useDeploymentModelType,
+  type ModelDeployment,
+} from '@/hooks/use-models';
 import {
   ENDPOINTS,
   getEndpointKind,
@@ -98,6 +101,8 @@ function CopyButton({
         <button
           type="button"
           onClick={handleCopy}
+          // Stable name; the toast announces the result.
+          aria-label={`Copy ${label}`}
           className={cn(
             'inline-flex items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground hover:bg-muted',
             size === 'sm' ? 'size-7' : 'size-8',
@@ -105,9 +110,12 @@ function CopyButton({
           )}
         >
           {copied ? (
-            <Check className={cn(iconSize, 'text-status-success')} />
+            <Check
+              className={cn(iconSize, 'text-status-success')}
+              aria-hidden
+            />
           ) : (
-            <Copy className={iconSize} />
+            <Copy className={iconSize} aria-hidden />
           )}
         </button>
       </TooltipTrigger>
@@ -143,15 +151,28 @@ export function PublicApiDialog({
     useState<SnippetLanguage>('curl');
   const [endpointKindOverride, setEndpointKindOverride] =
     useState<EndpointKind | null>(null);
-  const [systemPrompt, setSystemPrompt] = useState<string>(DEFAULT_SYSTEM_PROMPT);
+  const [systemPrompt, setSystemPrompt] = useState<string>(
+    DEFAULT_SYSTEM_PROMPT,
+  );
   const [userPrompt, setUserPrompt] = useState<string>(DEFAULT_USER_PROMPT);
   const [streamResponse, setStreamResponse] = useState<boolean>(false);
-  const [justGeneratedKey, setJustGeneratedKey] = useState<string | null>(
-    null,
-  );
+  const [justGeneratedKey, setJustGeneratedKey] = useState<string | null>(null);
 
   const { toast } = useToast();
   const generateApiKey = useGenerateApiKey();
+  const ids = {
+    deployment: useId(),
+    apiKey: useId(),
+    apiKeyNote: useId(),
+    baseUrl: useId(),
+    endpoint: useId(),
+    input: useId(),
+    systemPrompt: useId(),
+    userPrompt: useId(),
+    stream: useId(),
+    streamLabel: useId(),
+    request: useId(),
+  };
   const getModelType = useDeploymentModelType();
 
   function getEndpoint(deployment: ModelDeployment) {
@@ -198,7 +219,8 @@ export function PublicApiDialog({
     : '';
   const selectedModelName = selectedDeployment?.modelName || DEFAULT_MODEL_NAME;
   const authorizationHeader = `Bearer ${apiKeyValue || DEFAULT_API_KEY}`;
-  const userPromptValue = userPrompt.length > 0 ? userPrompt : DEFAULT_USER_PROMPT;
+  const userPromptValue =
+    userPrompt.length > 0 ? userPrompt : DEFAULT_USER_PROMPT;
   // Chat models offer chat completions and the Responses API; the choice
   // falls back to the default when the next deployment doesn't offer it.
   const endpointKinds: EndpointKind[] = selectedDeployment
@@ -299,7 +321,7 @@ export function PublicApiDialog({
         <DialogTrigger asChild>
           {trigger ?? (
             <Button type="button" variant="outline">
-              <TerminalSquare className="mr-2 size-4" />
+              <TerminalSquare className="mr-2 size-4" aria-hidden />
               API
             </Button>
           )}
@@ -310,7 +332,7 @@ export function PublicApiDialog({
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-base">
                 <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10">
-                  <Braces className="size-3.5 text-primary" />
+                  <Braces className="size-3.5 text-primary" aria-hidden />
                 </div>
                 API
               </DialogTitle>
@@ -329,14 +351,17 @@ export function PublicApiDialog({
               {/* ── Connection ── */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">
+                  <label
+                    htmlFor={ids.deployment}
+                    className="text-xs font-medium text-muted-foreground"
+                  >
                     Deployment
                   </label>
                   <Select
                     value={selectedDeployment?.id || ''}
                     onValueChange={setSelectedDeploymentOverride}
                   >
-                    <SelectTrigger className="h-9 text-sm">
+                    <SelectTrigger id={ids.deployment} className="h-9 text-sm">
                       <SelectValue placeholder="Select deployment" />
                     </SelectTrigger>
                     <SelectContent>
@@ -354,7 +379,10 @@ export function PublicApiDialog({
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-medium text-muted-foreground">
+                    <label
+                      htmlFor={ids.apiKey}
+                      className="text-xs font-medium text-muted-foreground"
+                    >
                       API Key
                     </label>
                     <AlertDialog>
@@ -394,6 +422,10 @@ export function PublicApiDialog({
                   </div>
                   <div className="relative">
                     <Input
+                      id={ids.apiKey}
+                      aria-describedby={
+                        justGeneratedKey ? ids.apiKeyNote : undefined
+                      }
                       value={apiKeyValue}
                       onChange={(event) => {
                         setApiKeyOverride(event.target.value);
@@ -412,7 +444,10 @@ export function PublicApiDialog({
                     </div>
                   </div>
                   {justGeneratedKey && (
-                    <p className="text-xs text-destructive-accessible">
+                    <p
+                      id={ids.apiKeyNote}
+                      className="text-xs text-destructive-accessible"
+                    >
                       Your API key will disappear after closing this dialog.
                     </p>
                   )}
@@ -421,198 +456,244 @@ export function PublicApiDialog({
 
               {endpoint && snippets ? (
                 <>
-                {/* ── Base URL ── */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">
-                    Base URL
-                  </label>
-                  <div className="relative">
-                    <Input
-                      readOnly
-                      value={baseUrl}
-                      className="h-9 cursor-default bg-muted/40 pr-9 font-mono text-xs"
-                    />
-                    <div className="absolute inset-y-0 right-1 flex items-center">
-                      <CopyButton
-                        value={baseUrl}
-                        label="Base URL"
-                        onCopy={copyToClipboard}
-                        size="sm"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* ── Section divider ── */}
-                <div className="relative">
-                  <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t" />
-                  </div>
-                  <div className="relative flex justify-start">
-                    <span className="bg-background pr-3 text-xs font-medium text-muted-foreground">
-                      Request
-                    </span>
-                  </div>
-                </div>
-
-                {/* ── Endpoint (chat models: chat completions or Responses) ── */}
-                {endpointKinds.length > 1 && (
+                  {/* ── Base URL ── */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-muted-foreground">
-                      Endpoint
-                    </label>
-                    <Select
-                      value={endpointKind ?? ''}
-                      onValueChange={(value) =>
-                        setEndpointKindOverride(value as EndpointKind)
-                      }
+                    <label
+                      htmlFor={ids.baseUrl}
+                      className="text-xs font-medium text-muted-foreground"
                     >
-                      <SelectTrigger
-                        className="h-9 text-sm sm:w-1/2"
-                        aria-label="Endpoint"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {endpointKinds.map((kind) => (
-                          <SelectItem key={kind} value={kind}>
-                            {ENDPOINTS[kind].label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-
-                {/* ── Prompts ── */}
-                {endpoint.requestEditor === 'input' ? (
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-muted-foreground">
-                      Input
+                      Base URL
                     </label>
-                    <Textarea
-                      value={userPrompt}
-                      onChange={(event) => setUserPrompt(event.target.value)}
-                      className="min-h-[80px] resize-y font-mono text-xs leading-relaxed"
-                      placeholder={DEFAULT_USER_PROMPT}
-                    />
-                  </div>
-                ) : (
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-medium text-muted-foreground">
-                        System prompt
-                      </label>
-                      <Textarea
-                        value={systemPrompt}
-                        onChange={(event) => setSystemPrompt(event.target.value)}
-                        className="min-h-[80px] resize-y font-mono text-xs leading-relaxed"
-                        placeholder={DEFAULT_SYSTEM_PROMPT}
+                    <div className="relative">
+                      <Input
+                        id={ids.baseUrl}
+                        readOnly
+                        value={baseUrl}
+                        className="h-9 cursor-default bg-muted/40 pr-9 font-mono text-xs"
                       />
+                      <div className="absolute inset-y-0 right-1 flex items-center">
+                        <CopyButton
+                          value={baseUrl}
+                          label="Base URL"
+                          onCopy={copyToClipboard}
+                          size="sm"
+                        />
+                      </div>
                     </div>
+                  </div>
+
+                  {/* ── Section divider ── */}
+                  <div className="relative">
+                    <div className="absolute inset-0 flex items-center">
+                      <span className="w-full border-t" />
+                    </div>
+                    <div className="relative flex justify-start">
+                      <h3
+                        id={ids.request}
+                        className="bg-background pr-3 text-xs font-medium text-muted-foreground"
+                      >
+                        Request
+                      </h3>
+                    </div>
+                  </div>
+
+                  {/* ── Endpoint (chat models: chat completions or Responses) ── */}
+                  {endpointKinds.length > 1 && (
                     <div className="space-y-1.5">
-                      <label className="text-xs font-medium text-muted-foreground">
-                        User prompt
+                      <label
+                        htmlFor={ids.endpoint}
+                        className="text-xs font-medium text-muted-foreground"
+                      >
+                        Endpoint
+                      </label>
+                      <Select
+                        value={endpointKind ?? ''}
+                        onValueChange={(value) =>
+                          setEndpointKindOverride(value as EndpointKind)
+                        }
+                      >
+                        <SelectTrigger
+                          id={ids.endpoint}
+                          className="h-9 text-sm sm:w-1/2"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {endpointKinds.map((kind) => (
+                            <SelectItem key={kind} value={kind}>
+                              {ENDPOINTS[kind].label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+
+                  {/* ── Prompts ── */}
+                  {endpoint.requestEditor === 'input' ? (
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor={ids.input}
+                        className="text-xs font-medium text-muted-foreground"
+                      >
+                        Input
                       </label>
                       <Textarea
+                        id={ids.input}
                         value={userPrompt}
                         onChange={(event) => setUserPrompt(event.target.value)}
                         className="min-h-[80px] resize-y font-mono text-xs leading-relaxed"
                         placeholder={DEFAULT_USER_PROMPT}
                       />
                     </div>
-                  </div>
-                )}
-
-                {/* ── Stream toggle ── */}
-                {endpoint.supportsStreaming && (
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={streamResponse}
-                    aria-label="Toggle stream mode"
-                    onClick={() => setStreamResponse((prev) => !prev)}
-                    className={cn(
-                      'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-                      streamResponse ? 'bg-primary' : 'bg-muted border-muted-foreground',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'pointer-events-none block size-3.5 rounded-full bg-background shadow-sm ring-0 transition-transform',
-                        streamResponse ? 'translate-x-4' : 'translate-x-0.5',
-                      )}
-                    />
-                  </button>
-                  <span className="text-xs font-medium text-muted-foreground">
-                    Stream Response
-                  </span>
-                </div>
-                )}
-
-                {/* ── Code snippets ── */}
-                <Tabs
-                  value={selectedLanguage}
-                  onValueChange={(value) =>
-                    setSelectedLanguage(value as SnippetLanguage)
-                  }
-                  className="min-w-0 w-full"
-                >
-                  <div className="min-w-0 overflow-hidden rounded-lg border border-border/60">
-                    {/* Toolbar */}
-                    <div className="flex items-center justify-between border-b bg-muted/30 p-1">
-                      <TabsList className="h-auto gap-0.5 bg-transparent p-0">
-                        <TabsTrigger
-                          value="curl"
-                          className="h-7 rounded-md px-3 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                  ) : (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor={ids.systemPrompt}
+                          className="text-xs font-medium text-muted-foreground"
                         >
-                          curl
-                        </TabsTrigger>
-                        <TabsTrigger
-                          value="python"
-                          className="h-7 rounded-md px-3 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                          System prompt
+                        </label>
+                        <Textarea
+                          id={ids.systemPrompt}
+                          value={systemPrompt}
+                          onChange={(event) =>
+                            setSystemPrompt(event.target.value)
+                          }
+                          className="min-h-[80px] resize-y font-mono text-xs leading-relaxed"
+                          placeholder={DEFAULT_SYSTEM_PROMPT}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor={ids.userPrompt}
+                          className="text-xs font-medium text-muted-foreground"
                         >
-                          Python
-                        </TabsTrigger>
-                        <TabsTrigger
-                          value="javascript"
-                          className="h-7 rounded-md px-3 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm"
-                        >
-                          JavaScript
-                        </TabsTrigger>
-                      </TabsList>
-                      <CopyButton
-                        value={snippets[selectedLanguage]}
-                        label={`${selectedLanguage} snippet`}
-                        onCopy={copyToClipboard}
-                        size="sm"
-                        className="mr-1"
-                      />
-                    </div>
-
-                    {/* Code */}
-                    <div className="min-w-0 overflow-hidden bg-muted/40">
-                      <div className="h-[280px] overflow-auto">
-                        <TabsContent value="curl" className="mt-0">
-                          <pre className="max-w-full p-4 text-[13px] leading-relaxed text-foreground">
-                            <code>{snippets.curl}</code>
-                          </pre>
-                        </TabsContent>
-                        <TabsContent value="python" className="mt-0">
-                          <pre className="max-w-full p-4 text-[13px] leading-relaxed text-foreground">
-                            <code>{snippets.python}</code>
-                          </pre>
-                        </TabsContent>
-                        <TabsContent value="javascript" className="mt-0">
-                          <pre className="max-w-full p-4 text-[13px] leading-relaxed text-foreground">
-                            <code>{snippets.javascript}</code>
-                          </pre>
-                        </TabsContent>
+                          User prompt
+                        </label>
+                        <Textarea
+                          id={ids.userPrompt}
+                          value={userPrompt}
+                          onChange={(event) =>
+                            setUserPrompt(event.target.value)
+                          }
+                          className="min-h-[80px] resize-y font-mono text-xs leading-relaxed"
+                          placeholder={DEFAULT_USER_PROMPT}
+                        />
                       </div>
                     </div>
-                  </div>
-                </Tabs>
+                  )}
+
+                  {/* ── Stream toggle ── */}
+                  {endpoint.supportsStreaming && (
+                    <div className="flex items-center gap-3">
+                      <button
+                        id={ids.stream}
+                        type="button"
+                        role="switch"
+                        aria-checked={streamResponse}
+                        aria-labelledby={ids.streamLabel}
+                        onClick={() => setStreamResponse((prev) => !prev)}
+                        className={cn(
+                          'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+                          streamResponse
+                            ? 'bg-primary'
+                            : 'bg-muted border-muted-foreground',
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'pointer-events-none block size-3.5 rounded-full bg-background shadow-sm ring-0 transition-transform',
+                            streamResponse
+                              ? 'translate-x-4'
+                              : 'translate-x-0.5',
+                          )}
+                        />
+                      </button>
+                      {/* A <label> for the button, so clicking the text toggles the switch. */}
+                      <label
+                        id={ids.streamLabel}
+                        htmlFor={ids.stream}
+                        className="cursor-pointer text-xs font-medium text-muted-foreground"
+                      >
+                        Stream Response
+                      </label>
+                    </div>
+                  )}
+
+                  {/* ── Code snippets ── */}
+                  <Tabs
+                    value={selectedLanguage}
+                    onValueChange={(value) =>
+                      setSelectedLanguage(value as SnippetLanguage)
+                    }
+                    className="min-w-0 w-full"
+                  >
+                    <div className="min-w-0 overflow-hidden rounded-lg border border-border/60">
+                      {/* Toolbar */}
+                      <div className="flex items-center justify-between border-b bg-muted/30 p-1">
+                        <TabsList
+                          aria-label="Code sample language"
+                          className="h-auto gap-0.5 bg-transparent p-0"
+                        >
+                          <TabsTrigger
+                            value="curl"
+                            className="h-7 rounded-md px-3 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                          >
+                            curl
+                          </TabsTrigger>
+                          <TabsTrigger
+                            value="python"
+                            className="h-7 rounded-md px-3 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                          >
+                            Python
+                          </TabsTrigger>
+                          <TabsTrigger
+                            value="javascript"
+                            className="h-7 rounded-md px-3 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                          >
+                            JavaScript
+                          </TabsTrigger>
+                        </TabsList>
+                        <CopyButton
+                          value={snippets[selectedLanguage]}
+                          label={`${selectedLanguage} snippet`}
+                          onCopy={copyToClipboard}
+                          size="sm"
+                          className="mr-1"
+                        />
+                      </div>
+
+                      {/* Code */}
+                      <div className="min-w-0 overflow-hidden bg-muted/40">
+                        <div
+                          // Keyboard users must be able to scroll long samples.
+                          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region
+                          tabIndex={0}
+                          role="region"
+                          aria-label={`${selectedLanguage === 'curl' ? 'curl' : selectedLanguage === 'python' ? 'Python' : 'JavaScript'} code sample`}
+                          className="h-[280px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        >
+                          <TabsContent value="curl" className="mt-0">
+                            <pre className="max-w-full p-4 text-[13px] leading-relaxed text-foreground">
+                              <code>{snippets.curl}</code>
+                            </pre>
+                          </TabsContent>
+                          <TabsContent value="python" className="mt-0">
+                            <pre className="max-w-full p-4 text-[13px] leading-relaxed text-foreground">
+                              <code>{snippets.python}</code>
+                            </pre>
+                          </TabsContent>
+                          <TabsContent value="javascript" className="mt-0">
+                            <pre className="max-w-full p-4 text-[13px] leading-relaxed text-foreground">
+                              <code>{snippets.javascript}</code>
+                            </pre>
+                          </TabsContent>
+                        </div>
+                      </div>
+                    </div>
+                  </Tabs>
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">

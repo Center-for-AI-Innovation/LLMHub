@@ -10,10 +10,8 @@ const modelTypes: Record<string, string | undefined> = {
 };
 
 vi.mock('@/hooks/use-models', () => ({
-  useDeploymentModelType:
-    () =>
-    (deployment: { modelId: string }) =>
-      modelTypes[deployment.modelId],
+  useDeploymentModelType: () => (deployment: { modelId: string }) =>
+    modelTypes[deployment.modelId],
 }));
 vi.mock('@/hooks/use-api-key', () => ({
   useGenerateApiKey: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -59,7 +57,11 @@ describe('PublicApiDialog endpoint choice', () => {
     expect(curlSnippet()).toContain('/chat/completions');
 
     const select = screen.getByRole('combobox', { name: 'Endpoint' });
-    fireEvent.pointerDown(select, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.pointerDown(select, {
+      button: 0,
+      ctrlKey: false,
+      pointerType: 'mouse',
+    });
     fireEvent.click(screen.getByRole('option', { name: 'Responses' }));
 
     expect(curlSnippet()).toContain('/responses');
@@ -71,5 +73,39 @@ describe('PublicApiDialog endpoint choice', () => {
     openDialog('embed-model');
     expect(screen.queryByRole('combobox', { name: 'Endpoint' })).toBeNull();
     expect(curlSnippet()).toContain('/embeddings');
+  });
+});
+
+describe('PublicApiDialog accessibility', () => {
+  it('labels every field and names every copy button', () => {
+    openDialog('chat-model');
+    for (const label of [
+      'Deployment',
+      'API Key',
+      'Base URL',
+      'Endpoint',
+      'System prompt',
+      'User prompt',
+    ]) {
+      expect(screen.getByLabelText(label)).toBeTruthy();
+    }
+    for (const name of ['Copy API key', 'Copy Base URL', 'Copy curl snippet']) {
+      expect(screen.getByRole('button', { name })).toBeTruthy();
+    }
+    expect(screen.getByRole('heading', { name: 'Request' })).toBeTruthy();
+  });
+
+  it('names the stream switch from its label, and the label toggles it', () => {
+    openDialog('chat-model');
+    const toggle = screen.getByRole('switch', { name: 'Stream Response' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByText('Stream Response'));
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('makes the code sample scroller focusable and named', () => {
+    openDialog('chat-model');
+    const region = screen.getByRole('region', { name: 'curl code sample' });
+    expect(region.getAttribute('tabindex')).toBe('0');
   });
 });

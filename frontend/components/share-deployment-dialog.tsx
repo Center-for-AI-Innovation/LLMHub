@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type RefObject,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -67,6 +68,10 @@ export function ShareDeploymentDialog({
 
   const comboboxRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId();
+  const listboxId = useId();
+  const optionId = (index: number) => `${listboxId}-option-${index}`;
 
   const ignoreMouseHighlightRef = useRef(false);
   useOnClickOutside(comboboxRef as RefObject<HTMLElement>, () =>
@@ -156,6 +161,8 @@ export function ShareDeploymentDialog({
 
   function removeUser(id: string) {
     setSelected((current) => current.filter((u) => u.id !== id));
+    // The chip's button is gone; keep focus in the search field.
+    inputRef.current?.focus();
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -252,8 +259,7 @@ export function ShareDeploymentDialog({
       ) {
         toast({
           title: 'No changes',
-          description:
-            'Those users already had access to this deployment.',
+          description: 'Those users already had access to this deployment.',
         });
       }
 
@@ -293,10 +299,19 @@ export function ShareDeploymentDialog({
       onClick={(event) => event.stopPropagation()}
       disabled={disabled || !deploymentId}
     >
-      <Share2 className="mr-2 size-4" />
+      <Share2 className="mr-2 size-4" aria-hidden />
       Share
     </Button>
   );
+
+  // Announced politely while the suggestions are open.
+  const searchStatus = !showDropdown
+    ? ''
+    : isSearching
+      ? 'Searching…'
+      : suggestions.length === 0
+        ? 'No matching users found.'
+        : `${suggestions.length} ${suggestions.length === 1 ? 'user' : 'users'} found. Use the up and down arrows to choose.`;
 
   const authorizedUsers = sharing?.authorizedUsers ?? [];
   const pendingInvites = sharing?.pendingInvites ?? [];
@@ -307,26 +322,36 @@ export function ShareDeploymentDialog({
       <DialogContent
         className="sm:max-w-lg"
         onClick={(event) => event.stopPropagation()}
+        // Escape closes the suggestions first; a second Escape closes the dialog.
+        onEscapeKeyDown={(event) => {
+          if (showDropdown) {
+            event.preventDefault();
+            setShowSuggestions(false);
+            setHighlightedIndex(-1);
+          }
+        }}
       >
         <DialogHeader>
           <DialogTitle>Share deployment access</DialogTitle>
           <DialogDescription>
-            Search for registered users by name or email to grant them access
-            to{' '}
+            Search for registered users by name or email to grant them access to{' '}
             <span className="font-medium text-foreground">{modelName}</span>.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <div className="space-y-2">
-            <label htmlFor="share-user-search" className="text-sm font-medium">
+            <label htmlFor={inputId} className="text-sm font-medium">
               Add people
             </label>
 
             {selected.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5">
+              <ul
+                aria-label="People to add"
+                className="flex flex-wrap items-center gap-1.5"
+              >
                 {selected.map((user) => (
-                  <span
+                  <li
                     key={user.id}
                     className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
                   >
@@ -337,16 +362,28 @@ export function ShareDeploymentDialog({
                       className="rounded-full text-primary/80 hover:text-primary"
                       aria-label={`Remove ${user.name || user.email}`}
                     >
-                      <X className="size-3" />
+                      <X className="size-3" aria-hidden />
                     </button>
-                  </span>
+                  </li>
                 ))}
-              </div>
+              </ul>
             ) : null}
 
             <div ref={comboboxRef} className="relative">
               <Input
-                id="share-user-search"
+                ref={inputRef}
+                id={inputId}
+                role="combobox"
+                aria-expanded={
+                  showDropdown && suggestions.length > 0 && !isSearching
+                }
+                aria-controls={listboxId}
+                aria-autocomplete="list"
+                aria-activedescendant={
+                  showDropdown && highlightedIndex >= 0
+                    ? optionId(highlightedIndex)
+                    : undefined
+                }
                 type="text"
                 autoComplete="off"
                 spellCheck={false}
@@ -360,11 +397,15 @@ export function ShareDeploymentDialog({
                 placeholder="Search by name or email"
               />
 
+              <p role="status" className="sr-only">
+                {searchStatus}
+              </p>
+
               {showDropdown ? (
                 <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-md border bg-popover shadow-md">
                   {isSearching ? (
                     <div className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
-                      <Loader2 className="size-4 animate-spin" />
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
                       Searching...
                     </div>
                   ) : suggestions.length === 0 ? (
@@ -372,33 +413,45 @@ export function ShareDeploymentDialog({
                       No matching users found.
                     </div>
                   ) : (
-                    <ul ref={listRef} className="max-h-56 overflow-y-auto py-1">
+                    <ul
+                      ref={listRef}
+                      id={listboxId}
+                      role="listbox"
+                      aria-label="Matching users"
+                      className="max-h-56 overflow-y-auto py-1"
+                    >
                       {suggestions.map((user, index) => (
-                        <li key={user.id}>
-                          <button
-                            type="button"
-                            onClick={() => selectUser(user)}
-                            onMouseMove={() => handleOptionPointerMove(index)}
+                        // Options are chosen with the arrow keys and Enter in the
+                        // combobox (aria-activedescendant), so they are not tabbable.
+                        // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+                        <li
+                          key={user.id}
+                          id={optionId(index)}
+                          role="option"
+                          aria-selected={index === highlightedIndex}
+                          // Keep focus in the input when choosing with the mouse.
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => selectUser(user)}
+                          onMouseMove={() => handleOptionPointerMove(index)}
+                          className={cn(
+                            'flex w-full cursor-pointer flex-col items-start px-3 py-1.5 text-left',
+                            index === highlightedIndex &&
+                              'bg-accent text-accent-foreground',
+                          )}
+                        >
+                          <span className="text-sm font-medium">
+                            {user.name}
+                          </span>
+                          <span
                             className={cn(
-                              'flex w-full flex-col items-start px-3 py-1.5 text-left',
-                              index === highlightedIndex &&
-                                'bg-accent text-accent-foreground',
+                              'text-xs',
+                              index === highlightedIndex
+                                ? 'text-accent-foreground'
+                                : 'text-muted-foreground',
                             )}
                           >
-                            <span className="text-sm font-medium">
-                              {user.name}
-                            </span>
-                            <span
-                              className={cn(
-                                'text-xs',
-                                index === highlightedIndex
-                                  ? 'text-accent-foreground'
-                                  : 'text-muted-foreground',
-                              )}
-                            >
-                              {user.email}
-                            </span>
-                          </button>
+                            {user.email}
+                          </span>
                         </li>
                       ))}
                     </ul>
@@ -408,13 +461,17 @@ export function ShareDeploymentDialog({
             </div>
           </div>
 
-          {error ? <p className="text-sm text-destructive-accessible">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="text-sm text-destructive-accessible">
+              {error}
+            </p>
+          ) : null}
 
           <div className="space-y-2">
-            <p className="text-sm font-medium">People with access</p>
+            <h3 className="text-sm font-medium">People with access</h3>
             {isLoadingAccess ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" />
+                <Loader2 className="size-4 animate-spin" aria-hidden />
                 Loading...
               </div>
             ) : authorizedUsers.length === 0 && pendingInvites.length === 0 ? (
@@ -456,7 +513,7 @@ export function ShareDeploymentDialog({
 
           {results && results.length > 0 ? (
             <div className="rounded-md border bg-muted/40 p-3">
-              <p className="mb-2 text-sm font-medium">Results</p>
+              <h3 className="mb-2 text-sm font-medium">Results</h3>
               <ul className="space-y-1 text-sm">
                 {results.map((result) => (
                   <li
@@ -491,12 +548,12 @@ export function ShareDeploymentDialog({
           <Button type="button" onClick={handleSubmit} disabled={!canSubmit}>
             {isPending ? (
               <>
-                <Loader2 className="mr-2 size-4 animate-spin" />
+                <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />
                 Sharing...
               </>
             ) : (
               <>
-                <Share2 className="mr-2 size-4" />
+                <Share2 className="mr-2 size-4" aria-hidden />
                 Share access
               </>
             )}
