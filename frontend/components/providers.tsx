@@ -62,7 +62,7 @@ export function Providers({ children, isCilogonEnabled }: ProvidersProps) {
             richColors
             closeButton
             position="top-right"
-            toastOptions={{ duration: 10000 }}
+            toastOptions={{ duration: 20000 }}
           />
         </AuthUIProvider>
       </ThemeProvider>
