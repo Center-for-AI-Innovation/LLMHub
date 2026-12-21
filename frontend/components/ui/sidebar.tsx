@@ -96,11 +96,15 @@ const SidebarProvider = React.forwardRef<
 
     // Helper to toggle the sidebar.
     const toggleSidebarRef = React.useRef<() => void>(() => {});
-    toggleSidebarRef.current = () => {
-      return isMobile
-        ? setOpenMobile((open) => !open)
-        : setOpen((open) => !open);
-    };
+    // Kept in a ref (updated after render) so the keyboard listener below
+    // always calls the latest version without re-subscribing.
+    React.useEffect(() => {
+      toggleSidebarRef.current = () => {
+        return isMobile
+          ? setOpenMobile((open) => !open)
+          : setOpen((open) => !open);
+      };
+    });
 
     const toggleSidebar = () => toggleSidebarRef.current();
 
@@ -324,69 +328,6 @@ const SidebarTrigger = React.forwardRef<
   );
 });
 SidebarTrigger.displayName = 'SidebarTrigger';
-
-const SidebarRail = React.forwardRef<
-  HTMLButtonElement,
-  React.ComponentProps<'button'>
->(({ className, ...props }, ref) => {
-  const { toggleSidebar, setWidth, width } = useSidebar();
-  const railRef = React.useRef<HTMLButtonElement>(null);
-  const isDragging = React.useRef(false);
-  const startX = React.useRef(0);
-  const startWidth = React.useRef(0);
-
-  const handleMouseDown = (e: React.MouseEvent<HTMLButtonElement>) => {
-    isDragging.current = true;
-    startX.current = e.clientX;
-    startWidth.current = parseInt(width);
-    
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
-    
-    document.addEventListener('mousemove', handleMouseMove);
-    document.addEventListener('mouseup', handleMouseUp);
-  };
-
-  const handleMouseMove = (e: MouseEvent) => {
-    if (!isDragging.current) return;
-    
-    const delta = e.clientX - startX.current;
-    const newWidth = Math.max(256, Math.min(640, startWidth.current + delta));
-    setWidth(`${newWidth}px`);
-  };
-
-  const handleMouseUp = () => {
-    isDragging.current = false;
-    document.body.style.cursor = '';
-    document.body.style.userSelect = '';
-    
-    document.removeEventListener('mousemove', handleMouseMove);
-    document.removeEventListener('mouseup', handleMouseUp);
-  };
-
-  return (
-    <button
-      ref={ref}
-      data-sidebar="rail"
-      aria-label="Toggle Sidebar"
-      tabIndex={-1}
-      onMouseDown={handleMouseDown}
-      onClick={toggleSidebar}
-      title="Toggle Sidebar"
-      className={cn(
-        'absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] hover:after:bg-sidebar-border group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:flex',
-        '[[data-side=left]_&]:cursor-w-resize [[data-side=right]_&]:cursor-e-resize',
-        '[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize',
-        'group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full group-data-[collapsible=offcanvas]:hover:bg-sidebar',
-        '[[data-side=left][data-collapsible=offcanvas]_&]:-right-2',
-        '[[data-side=right][data-collapsible=offcanvas]_&]:-left-2',
-        className,
-      )}
-      {...props}
-    />
-  );
-});
-SidebarRail.displayName = 'SidebarRail';
 
 const SidebarInset = React.forwardRef<
   HTMLDivElement,
@@ -727,12 +668,10 @@ const SidebarMenuSkeleton = React.forwardRef<
     showIcon?: boolean;
   }
 >(({ className, showIcon = false, ...props }, ref) => {
-  // Random width between 50 to 90%.
-  const widthRef = React.useRef<string | null>(null);
-  if (!widthRef.current) {
-    widthRef.current = `${Math.floor(Math.random() * 40) + 50}%`;
-  }
-  const width = widthRef.current;
+  // Random width between 50 to 90%, chosen once per mount.
+  const [width] = React.useState(
+    () => `${Math.floor(Math.random() * 40) + 50}%`,
+  );
 
   return (
     <div
@@ -842,7 +781,6 @@ export {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarProvider,
-  SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
   useSidebar,
