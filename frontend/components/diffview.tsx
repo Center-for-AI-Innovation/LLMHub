@@ -15,6 +15,12 @@ import ReactMarkdown from 'react-markdown';
 
 import { diffEditor, DiffType } from '@/lib/editor/diff';
 
+// Shared with the contrast harness, so it checks the classes this component really uses.
+export const DIFF_MARK_CLASS = {
+  inserted: 'bg-status-success/15 text-status-success',
+  deleted: 'bg-destructive/15 line-through text-destructive-accessible',
+} as const;
+
 const diffSchema = new Schema({
   nodes: addListNodes(schema.spec.nodes, 'paragraph block*', 'block'),
   marks: OrderedMap.from({
@@ -26,10 +32,10 @@ const diffSchema = new Schema({
 
         switch (mark.attrs.type) {
           case DiffType.Inserted:
-            className = 'bg-status-success/15 text-status-success';
+            className = DIFF_MARK_CLASS.inserted;
             break;
           case DiffType.Deleted:
-            className = 'bg-destructive/15 line-through text-destructive-accessible';
+            className = DIFF_MARK_CLASS.deleted;
             break;
           default:
             className = '';

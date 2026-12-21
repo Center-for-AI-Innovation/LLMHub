@@ -81,13 +81,31 @@ jobs:
       - name: Test
         run: pnpm test
 
-  contrast:
+  a11y:
     needs: changes
     if: ${{ needs.changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: llmhub
+          POSTGRES_PASSWORD: llmhub
+          POSTGRES_DB: llmhub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U llmhub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Throwaway values for the test server; email/password sign-in (no CILogon).
+      POSTGRES_URL: postgresql://llmhub:llmhub@localhost:5432/llmhub
+      BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
     steps:
       - uses: actions/checkout@v5
       - name: Install pnpm
@@ -103,9 +121,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
-      - name: Contrast check (Playwright + axe)
-        run: pnpm test:contrast
+        run: npx playwright install --with-deps chromium webkit
+      # Playwright builds and starts the production app itself
+      # (pnpm build && pnpm start), which also runs the migrations.
+      - name: Accessibility and contrast (Playwright + axe)
+        run: pnpm test:a11y
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4

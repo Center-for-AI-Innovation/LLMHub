@@ -54,6 +54,9 @@ import { useChatVisibility } from '@/hooks/use-chat-visibility';
 import { useChatHistory, useDeleteChat } from '@/hooks/use-chat';
 import type { VisibilityType } from '@/components/visibility-selector';
 
+// Shared with the contrast harness, so it checks the classes this component really uses.
+export const SIDEBAR_GROUP_HEADING_CLASS = 'font-normal text-muted-foreground';
+
 type GroupedChats = {
   today: Chat[];
   yesterday: Chat[];
@@ -307,7 +310,7 @@ export function SidebarHistory({ user }: { user: AuthUser | undefined }) {
             className={cn('py-0', index > 0 && 'mt-4')}
           >
             <SidebarGroupLabel asChild>
-              <h3 id={labelId} className="font-normal text-muted-foreground">
+              <h3 id={labelId} className={SIDEBAR_GROUP_HEADING_CLASS}>
                 {group.label}
               </h3>
             </SidebarGroupLabel>

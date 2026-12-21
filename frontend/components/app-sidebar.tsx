@@ -86,12 +86,18 @@ export function AppSidebar({ user }: { user: AuthUser | undefined }) {
           <>
             <div className="flex items-center justify-between">
               <BrandMark />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <SidebarTrigger className="size-8 text-sidebar-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground transition-colors ml-auto" />
-                </TooltipTrigger>
-                <TooltipContent side="right">Toggle navigation</TooltipContent>
-              </Tooltip>
+              {isMobile ? (
+                // The mobile sheet focuses this button when it opens; a tooltip
+                // would pop up at once and take the first Escape press.
+                <SidebarTrigger className="size-8 text-sidebar-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground transition-colors ml-auto" />
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <SidebarTrigger className="size-8 text-sidebar-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground transition-colors ml-auto" />
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Toggle navigation</TooltipContent>
+                </Tooltip>
+              )}
             </div>
             <Button
               variant="ghost"

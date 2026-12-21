@@ -30,10 +30,35 @@ pytest
 Frontend, from `frontend/`:
 
 ```sh
-pnpm lint
+pnpm lint            # includes jsx-a11y rules, as errors
 pnpm test            # vitest unit tests
-pnpm test:contrast   # Playwright + axe contrast checks (needs: npx playwright install chromium)
+pnpm test:a11y       # Playwright + axe accessibility suite (see below)
+pnpm test:contrast   # only the contrast checks
 ```
+
+The accessibility suite (`tests/a11y`, `tests/contrast`) builds and starts the
+production app on port 3100, signs in a test account
+(`a11y-test@example.test`, created on first run), and scans every route with
+axe (WCAG 2.1 A/AA) in light and dark mode, including open dialogs, menus,
+toasts and the expanded sidebar. It also checks the skip link, the iPhone 13
+and 320×640 layouts, text spacing and reflow. API responses are mocked, so it
+needs no backend, but it does need:
+
+- a Postgres database in `POSTGRES_URL`; use a throwaway one, since it creates
+  the test account there;
+- email/password sign-in, so leave `CILOGON_CLIENT_ID` empty;
+- browsers: `npx playwright install chromium webkit`, or set
+  `PLAYWRIGHT_CHANNEL=chrome` to use installed Google Chrome and
+  `A11Y_IPHONE_CHROMIUM=1` to run the iPhone project without WebKit.
+
+Set `PLAYWRIGHT_BASE_URL` to test a server you already started instead.
+
+axe cannot decide contrast for text over gradients or images, so the suite
+measures it itself (`tests/a11y/gradient-contrast.ts`): it hides all text,
+screenshots what is behind the element's text, and fails if the worst pixel is
+below 4.5:1 (3:1 for large text). The few results it still cannot settle
+(overlapping elements, very short text such as line numbers) are logged and
+attached to the report; set `A11Y_STRICT_CONTRAST=1` to fail on those too.
 
 `pnpm build` also works as a type check, but it runs the database migrations
 first, so it needs a database.
@@ -55,7 +80,7 @@ changed:
 |---|---|---|
 | `backend` | `backend/**` changed | black, isort, flake8 and pytest |
 | `frontend` | `frontend/**` changed | `pnpm lint` and `pnpm test` |
-| `contrast` | `frontend/**` changed | `pnpm test:contrast` |
+| `a11y` | `frontend/**` changed | `pnpm test:a11y` against a production build, with a Postgres service |
 | `changelog` | every pull request | Fails unless `CHANGELOG.md` changed |
 
 Two other workflows:

@@ -45,7 +45,8 @@ export function ChatBar() {
           Start Chatting
         </Button>
       </form>
-      <p className="mt-4 text-sm text-center text-muted-foreground">
+      {/* Foreground: muted text fell below 4.5:1 over the landing page's gradient. */}
+      <p className="mt-4 text-sm text-center text-foreground">
         Powered by NCSA&apos;s supercomputers for lightning-fast responses
       </p>
     </div>

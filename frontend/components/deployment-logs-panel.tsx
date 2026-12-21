@@ -30,6 +30,13 @@ import { useDeploymentLogs } from '@/hooks/use-models';
 import { toast } from '@/lib/toast';
 import { cn, preferredScrollBehavior } from '@/lib/utils';
 
+// Shared with the contrast harness, so it checks the classes this component really uses.
+export const COPY_SUCCESS_ICON_CLASS = 'size-4 text-status-success';
+// Log area background. Plain in light mode: coloured log lines fell below
+// 4.5:1 on muted over the sheet's gradient.
+export const LOG_VIEWPORT_BG_CLASS =
+  'bg-background dark:bg-gradient-to-b dark:from-background dark:via-muted/60 dark:to-background';
+
 export type DeploymentStatus =
   | 'downloading'
   | 'pending'
@@ -324,7 +331,7 @@ export function DeploymentLogsPanel({
           className="flex min-h-0 flex-1 flex-col"
         >
           {/* Tab bar */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5 border-b border-border shrink-0 bg-background/80 dark:bg-muted">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5 border-b border-border shrink-0 bg-background dark:bg-muted">
             <TabsPrimitive.List
               aria-label="Log stream"
               className="flex items-center gap-4"
@@ -401,7 +408,7 @@ export function DeploymentLogsPanel({
               }
             >
               {copied ? (
-                <Check className="size-4 text-status-success" aria-hidden />
+                <Check className={COPY_SUCCESS_ICON_CLASS} aria-hidden />
               ) : (
                 <Copy className="size-4" aria-hidden />
               )}
@@ -438,7 +445,7 @@ export function DeploymentLogsPanel({
                 aria-label={`${tab} for ${displayModelName}`}
                 // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must be reachable by keyboard
                 tabIndex={0}
-                className="flex-1 overflow-y-auto bg-muted/60 dark:bg-gradient-to-b dark:from-background dark:via-muted/60 dark:to-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className={`flex-1 overflow-y-auto ${LOG_VIEWPORT_BG_CLASS} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
                 onScroll={handleScroll}
               >
                 <div className="h-full">

@@ -54,6 +54,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 
+// Shared with the contrast harness, so it checks the classes this component really uses.
+export const API_KEY_NOTE_CLASS = 'text-xs text-destructive-accessible';
+
 type PublicApiDialogProps = {
   deployments: ModelDeployment[];
   defaultDeploymentId?: string;
@@ -444,10 +447,7 @@ export function PublicApiDialog({
                     </div>
                   </div>
                   {justGeneratedKey && (
-                    <p
-                      id={ids.apiKeyNote}
-                      className="text-xs text-destructive-accessible"
-                    >
+                    <p id={ids.apiKeyNote} className={API_KEY_NOTE_CLASS}>
                       Your API key will disappear after closing this dialog.
                     </p>
                   )}

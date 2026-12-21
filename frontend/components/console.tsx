@@ -2,6 +2,7 @@ import { TerminalWindowIcon, LoaderIcon, CrossSmallIcon } from './icons';
 import { Button } from './ui/button';
 import {
   type Dispatch,
+  type KeyboardEvent,
   type SetStateAction,
   useEffect,
   useRef,
@@ -9,6 +10,16 @@ import {
 } from 'react';
 import { cn, preferredScrollBehavior } from '@/lib/utils';
 import { useArtifactSelector } from '@/hooks/use-artifact';
+
+// Shared with the contrast harness, so it checks the classes this component really uses.
+export function consoleStatusClass(status: ConsoleOutput['status']) {
+  return cn({
+    'text-muted-foreground':
+      status === 'in_progress' || status === 'loading_packages',
+    'text-status-success': status === 'completed',
+    'text-destructive-accessible': status === 'failed',
+  });
+}
 
 export interface ConsoleOutputContent {
   type: 'text' | 'image';
@@ -42,7 +53,7 @@ export function Console({ consoleOutputs, setConsoleOutputs }: ConsoleProps) {
   }, [isResizing]);
 
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
+    const handlePointerMove = (e: PointerEvent) => {
       if (!isResizingRef.current) return;
 
       const newHeight = window.innerHeight - e.clientY;
@@ -51,17 +62,35 @@ export function Console({ consoleOutputs, setConsoleOutputs }: ConsoleProps) {
       }
     };
 
-    const handleMouseUp = () => {
+    const handlePointerUp = () => {
       setIsResizing(false);
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
     };
   }, []);
+
+  // Keyboard resizing for the separator: arrows step, Home/End jump.
+  function handleResizeKey(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.shiftKey ? 50 : 10;
+    const next =
+      event.key === 'ArrowUp'
+        ? height + step
+        : event.key === 'ArrowDown'
+          ? height - step
+          : event.key === 'Home'
+            ? minHeight
+            : event.key === 'End'
+              ? maxHeight
+              : null;
+    if (next === null) return;
+    event.preventDefault();
+    setHeight(Math.min(maxHeight, Math.max(minHeight, next)));
+  }
 
   useEffect(() => {
     consoleEndRef.current?.scrollIntoView({ behavior: preferredScrollBehavior() });
@@ -75,12 +104,23 @@ export function Console({ consoleOutputs, setConsoleOutputs }: ConsoleProps) {
 
   return consoleOutputs.length > 0 ? (
     <>
+      {/* A focusable separator (window splitter pattern): drag, or use the arrow keys.
+          jsx-a11y counts every separator as non-interactive, but ARIA makes a
+          focusable one a widget, so the two rules below are false positives. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- focusable separator is a widget */}
       <div
-        className="h-2 w-full fixed cursor-ns-resize z-50"
-        onMouseDown={() => setIsResizing(true)}
+        className="h-2 w-full fixed cursor-ns-resize z-50 outline-none focus-visible:bg-ring/60"
+        onPointerDown={() => setIsResizing(true)}
+        onKeyDown={handleResizeKey}
         style={{ bottom: height - 4 }}
-        role="slider"
-        aria-valuenow={minHeight}
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize console"
+        aria-valuemin={minHeight}
+        aria-valuemax={maxHeight}
+        aria-valuenow={height}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable separator is a widget
+        tabIndex={0}
       />
 
       <div
@@ -116,14 +156,10 @@ export function Console({ consoleOutputs, setConsoleOutputs }: ConsoleProps) {
               className="px-4 py-2 flex flex-row text-sm border-b border-border bg-background font-mono"
             >
               <div
-                className={cn('w-12 shrink-0', {
-                  'text-muted-foreground': [
-                    'in_progress',
-                    'loading_packages',
-                  ].includes(consoleOutput.status),
-                  'text-status-success': consoleOutput.status === 'completed',
-                  'text-destructive-accessible': consoleOutput.status === 'failed',
-                })}
+                className={cn(
+                  'w-12 shrink-0',
+                  consoleStatusClass(consoleOutput.status),
+                )}
               >
                 [{index + 1}]
               </div>

@@ -35,7 +35,9 @@ function linkCountryOfConcernPhrase(paragraph: string): ReactNode {
         href={COUNTRY_OF_CONCERN_LINK}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-status-info underline underline-offset-2 hover:decoration-2"
+        // Foreground, not status-info: the blue fell below 4.5:1 on the tinted
+        // notice over the dark card gradient. The underline marks it as a link.
+        className="font-medium text-foreground underline underline-offset-2 hover:decoration-2"
       >
         {LINKED_PHRASE}
         <span className="sr-only"> (PDF, opens in new tab)</span>
@@ -101,7 +103,8 @@ export function CountryOfConcernNotice({ model }: { model: ModelInfo }) {
         className="mt-px size-3.5 shrink-0 text-status-neutral"
         aria-hidden
       />
-      <div className="flex min-w-0 flex-col gap-1 text-xs leading-snug text-muted-foreground">
+      {/* text-foreground: muted text measured 4.0:1 on this tint over the card gradient. */}
+      <div className="flex min-w-0 flex-col gap-1 text-xs leading-snug text-foreground">
         {paragraphs.map((paragraph) => (
           <p key={paragraph}>{linkCountryOfConcernPhrase(paragraph)}</p>
         ))}

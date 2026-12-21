@@ -256,3 +256,17 @@
         animation-iteration-count: infinite !important;
     }
 }
+
+/*
+ * Sonner's rich-colour toasts use light-theme text colours that fall just
+ * below 4.5:1 on their own tinted backgrounds (warning is 3.1:1). Darken the
+ * text only (`:root` outranks the stylesheet Sonner injects at runtime);
+ * backgrounds and borders are unchanged. Found by the Playwright
+ * axe suite (tests/a11y), see #219.
+ */
+:root [data-sonner-toaster][data-sonner-theme='light'] {
+  --success-text: hsl(140, 100%, 24%);
+  --info-text: hsl(210, 92%, 41%);
+  --warning-text: hsl(31, 92%, 32%);
+  --error-text: hsl(360, 100%, 41%);
+}

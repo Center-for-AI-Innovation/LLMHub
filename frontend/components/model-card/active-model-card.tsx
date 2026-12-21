@@ -32,6 +32,10 @@ import { ClampedDescription } from './clamped-description';
 import type { DeploymentStatusInfo } from '@/lib/models/deployment-status';
 import type { ModelInfo, ModelDeployment } from '@/hooks/use-models';
 
+// Shared with the contrast harness, so it checks the classes this component really uses.
+export const EXPIRY_TEXT_CLASS =
+  'mb-2 flex items-center gap-1 text-sm font-semibold text-status-neutral';
+
 // Stable class names for buttons
 const outlineButtonHoverClass =
   'text-foreground transition-colors hover:bg-white/80 hover:text-foreground hover:shadow-sm dark:hover:bg-white/15 dark:hover:text-foreground dark:hover:shadow-none';
@@ -142,7 +146,7 @@ const ActiveModelCard = memo(
         </div>
 
         {deployment?.expiresAt && (
-          <p className="mb-2 flex items-center gap-1 text-sm font-semibold text-status-neutral">
+          <p className={EXPIRY_TEXT_CLASS}>
             <Calendar className="size-3 shrink-0" aria-hidden />
             <span>
               Expires{' '}
