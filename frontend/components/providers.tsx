@@ -11,6 +11,8 @@ import { authClient } from '@/lib/auth/client';
 import { Toaster } from './ui/toaster';
 import { Toaster as SonnerToaster } from 'sonner';
 import { MotionConfig } from 'framer-motion';
+// Imported here so it records the URL of the initial page load.
+import '@/lib/initial-location';
 
 interface ProvidersProps {
   children: ReactNode;
