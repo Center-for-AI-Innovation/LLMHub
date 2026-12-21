@@ -24,7 +24,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { useToast } from '@/components/ui/use-toast';
+import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import {
   type ShareDeploymentResultEntry,
@@ -52,7 +52,6 @@ export function ShareDeploymentDialog({
   trigger,
   disabled = false,
 }: ShareDeploymentDialogProps) {
-  const { toast } = useToast();
   const queryClient = useQueryClient();
   const { mutateAsync: shareDeployment, isPending } = useShareDeployment();
 
@@ -244,8 +243,7 @@ export function ShareDeploymentDialog({
       }
 
       if (grantedSummary.length > 0) {
-        toast({
-          title: 'Access updated',
+        toast.success('Access updated', {
           description: `${grantedSummary.join(', ')} for "${modelName}".`,
         });
       }
@@ -257,8 +255,7 @@ export function ShareDeploymentDialog({
         (alreadyShared > 0 || alreadyInvited > 0) &&
         issues === 0
       ) {
-        toast({
-          title: 'No changes',
+        toast.info('No changes', {
           description: 'Those users already had access to this deployment.',
         });
       }
@@ -270,11 +267,9 @@ export function ShareDeploymentDialog({
         alreadyInvited === 0 &&
         issues > 0
       ) {
-        toast({
-          title: 'No users were added',
+        toast.error('No users were added', {
           description:
             'None of the selected users could be processed. See details below.',
-          variant: 'destructive',
         });
       }
     } catch (mutationError) {
@@ -283,10 +278,8 @@ export function ShareDeploymentDialog({
           ? mutationError.message
           : 'Failed to share deployment.';
       setError(message);
-      toast({
-        title: 'Share failed',
+      toast.error('Share failed', {
         description: message,
-        variant: 'destructive',
       });
     }
   }

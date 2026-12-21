@@ -15,7 +15,7 @@ import type { UploadedAttachment } from '@/lib/chat-attachments';
 import { MultimodalInput } from './multimodal-input';
 import { Messages } from './messages';
 import type { VisibilityType } from '@/lib/chat-visibility';
-import { toast } from '@/components/ui/use-toast';
+import { toast } from '@/lib/toast';
 import {
   isGuestLimitErrorMessage,
   normalizeChatRequestError,
@@ -61,10 +61,8 @@ const getApiEndpoint = (model: string) => {
 };
 
 const showErrorToast = (message: string) => {
-  toast({
-    title: 'Request failed',
+  toast.error('Request failed', {
     description: message,
-    variant: 'destructive',
   });
 };
 

@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useState } from 'react';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/lib/toast';
 
 const formSchema = z.object({
   name: z.string().min(2, {
@@ -70,7 +70,6 @@ function Required() {
 
 export function RequestModelForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { toast } = useToast();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -102,19 +101,16 @@ export function RequestModelForm() {
         throw new Error(data.error || 'Something went wrong');
       }
 
-      toast({
-        title: 'Request Submitted',
+      toast.success('Request Submitted', {
         description: 'We will review your request and get back to you soon.',
       });
       form.reset();
     } catch (error) {
-      toast({
-        title: 'Error',
+      toast.error('Error', {
         description:
           error instanceof Error
             ? error.message
             : 'Something went wrong. Please try again.',
-        variant: 'destructive',
       });
     } finally {
       setIsSubmitting(false);

@@ -24,7 +24,7 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PublicApiDialog } from '@/components/public-api-dialog';
-import { useToast } from '@/components/ui/use-toast';
+import { toast } from '@/lib/toast';
 import { useGenerateApiKey } from '@/hooks/use-api-key';
 import { useModelDeployments } from '@/hooks/use-models';
 
@@ -39,7 +39,6 @@ export function ApiKeyPanel({ hasApiKey, expiresAt }: ApiKeyPanelProps) {
     expiresAt,
   );
   const [currentHasKey, setCurrentHasKey] = useState(hasApiKey);
-  const { toast } = useToast();
   const keyInputId = useId();
   const keyNoteId = useId();
   const keyInputRef = useRef<HTMLInputElement>(null);
@@ -71,16 +70,13 @@ export function ApiKeyPanel({ hasApiKey, expiresAt }: ApiKeyPanelProps) {
       setGeneratedKey(result.apiKey);
       setCurrentExpiresAt(result.expiresAt);
       setCurrentHasKey(true);
-      toast({
-        title: 'API key generated',
+      toast.success('API key generated', {
         description: 'Copy and store it securely. You will not see it again.',
       });
     } catch (error) {
-      toast({
-        title: 'Failed to generate API key',
+      toast.error('Failed to generate API key', {
         description:
           error instanceof Error ? error.message : 'Please try again.',
-        variant: 'destructive',
       });
     }
   };
@@ -92,12 +88,10 @@ export function ApiKeyPanel({ hasApiKey, expiresAt }: ApiKeyPanelProps) {
 
     try {
       await navigator.clipboard.writeText(generatedKey);
-      toast({ title: 'API key copied to clipboard' });
+      toast.success('API key copied to clipboard');
     } catch (error) {
-      toast({
-        title: 'Copy failed',
+      toast.error('Copy failed', {
         description: 'Please copy the key manually.',
-        variant: 'destructive',
       });
     }
   };

@@ -8,8 +8,7 @@ import { AuthUIProvider } from '@daveyplate/better-auth-ui';
 import { ThemeProvider } from '@/components/theme-provider';
 import { queryClient } from '@/lib/query-client';
 import { authClient } from '@/lib/auth/client';
-import { Toaster } from './ui/toaster';
-import { Toaster as SonnerToaster } from 'sonner';
+import { Toaster } from 'sonner';
 import { MotionConfig } from 'framer-motion';
 // Imported here so it records the URL of the initial page load.
 import '@/lib/initial-location';
@@ -59,8 +58,7 @@ export function Providers({ children, isCilogonEnabled }: ProvidersProps) {
           }
         >
           {children}
-          <Toaster />
-          <SonnerToaster
+          <Toaster
             richColors
             closeButton
             position="top-right"

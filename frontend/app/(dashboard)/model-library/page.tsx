@@ -20,7 +20,7 @@ import {
 import { useDebounce } from '@/hooks/use-debounce';
 import { fullWidthButtonClass } from '@/lib/models/utils';
 import { ModelGrid, ModelContext } from '@/components/model-card';
-import { toast } from '@/components/ui/use-toast';
+import { toast } from '@/lib/toast';
 import { isActiveDeploymentStatus } from '@/lib/models/deployment-status';
 import {
   EMPTY_MODEL_FILTERS,
@@ -124,10 +124,8 @@ function ModelLibraryPageInner() {
           ? launchDefaultsError.message
           : 'Launch configuration unavailable. Please refresh and try again.';
       setLaunchError(message);
-      toast({
-        title: 'Cannot launch model',
+      toast.error('Cannot launch model', {
         description: message,
-        variant: 'destructive',
       });
       return;
     }
@@ -153,10 +151,8 @@ function ModelLibraryPageInner() {
     } catch (err) {
       const message = parseLaunchError(err);
       setLaunchError(message);
-      toast({
-        title: 'Model launch failed',
+      toast.error('Model launch failed', {
         description: message,
-        variant: 'destructive',
       });
       console.error('Failed to launch model:', err);
     } finally {

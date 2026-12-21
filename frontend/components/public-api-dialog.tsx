@@ -15,7 +15,7 @@ import {
   type SnippetLanguage,
 } from '@/lib/public-api-snippets';
 import { useGenerateApiKey } from '@/hooks/use-api-key';
-import { useToast } from '@/components/ui/use-toast';
+import { toast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -160,8 +160,6 @@ export function PublicApiDialog({
   const [userPrompt, setUserPrompt] = useState<string>(DEFAULT_USER_PROMPT);
   const [streamResponse, setStreamResponse] = useState<boolean>(false);
   const [justGeneratedKey, setJustGeneratedKey] = useState<string | null>(null);
-
-  const { toast } = useToast();
   const generateApiKey = useGenerateApiKey();
   const ids = {
     deployment: useId(),
@@ -279,14 +277,10 @@ export function PublicApiDialog({
   async function copyToClipboard(value: string, label: string) {
     try {
       await navigator.clipboard.writeText(value);
-      toast({
-        title: `${label} copied`,
-      });
+      toast.success(`${label} copied`);
     } catch (_error) {
-      toast({
-        title: 'Copy failed',
+      toast.error('Copy failed', {
         description: 'Please copy manually.',
-        variant: 'destructive',
       });
     }
   }
@@ -296,16 +290,13 @@ export function PublicApiDialog({
       const result = await generateApiKey.mutateAsync();
       setApiKeyOverride(result.apiKey);
       setJustGeneratedKey(result.apiKey);
-      toast({
-        title: 'API key generated',
+      toast.success('API key generated', {
         description: 'Copy and store it securely. You will not see it again.',
       });
     } catch (error) {
-      toast({
-        title: 'Failed to generate API key',
+      toast.error('Failed to generate API key', {
         description:
           error instanceof Error ? error.message : 'Please try again.',
-        variant: 'destructive',
       });
     }
   }
