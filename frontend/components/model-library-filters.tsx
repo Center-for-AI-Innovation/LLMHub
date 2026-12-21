@@ -59,7 +59,8 @@ export function ModelFilterPanel({
   function changeGpuRange([low, high]: number[]) {
     onChange({
       ...filters,
-      gpuRange: low === 0 && high === last ? null : [gpuSteps[low], gpuSteps[high]],
+      gpuRange:
+        low === 0 && high === last ? null : [gpuSteps[low], gpuSteps[high]],
     });
   }
 
@@ -75,7 +76,10 @@ export function ModelFilterPanel({
       : `${formatContextTokens(filters.minContext)} or more`;
 
   function changeMinContext([index]: number[]) {
-    onChange({ ...filters, minContext: index === 0 ? null : contextSteps[index] });
+    onChange({
+      ...filters,
+      minContext: index === 0 ? null : contextSteps[index],
+    });
   }
 
   return (
@@ -172,16 +176,17 @@ export function ModelLibraryFilters(props: FilterPanelProps) {
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="gap-2">
-          <SlidersHorizontal className="size-4" />
+          <SlidersHorizontal className="size-4" aria-hidden />
           Filters
           {count > 0 && (
             <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
               {count}
+              <span className="sr-only"> active</span>
             </span>
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64">
+      <PopoverContent align="end" className="w-64" aria-label="Filters">
         <ModelFilterPanel {...props} />
       </PopoverContent>
     </Popover>

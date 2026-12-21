@@ -13,6 +13,11 @@ overrides:
   glob@^10.2.0: 10.5.0
   mdast-util-to-hast@^13.0.0: 13.2.1
 
+patchedDependencies:
+  '@daveyplate/better-auth-ui@3.3.15':
+    hash: c7df7767847c5f0bd3c82db4f22c71ddf9417126fcc28eb53fdae49423012cf6
+    path: patches/@daveyplate__better-auth-ui@3.3.15.patch
+
 importers:
 
   .:
@@ -52,7 +57,7 @@ importers:
         version: 6.39.14
       '@daveyplate/better-auth-ui':
         specifier: ^3.3.15
-        version: 3.3.15(b3caba96334cf8d70ab9356524470e81)
+        version: 3.3.15(patch_hash=c7df7767847c5f0bd3c82db4f22c71ddf9417126fcc28eb53fdae49423012cf6)(b3caba96334cf8d70ab9356524470e81)
       '@hookform/resolvers':
         specifier: 5.2.2
         version: 5.2.2(react-hook-form@7.71.1(react@19.2.4))
@@ -6698,7 +6703,7 @@ snapshots:
       react: 19.2.4
       react-dom: 19.2.4(react@19.2.4)
 
-  '@daveyplate/better-auth-ui@3.3.15(b3caba96334cf8d70ab9356524470e81)':
+  '@daveyplate/better-auth-ui@3.3.15(patch_hash=c7df7767847c5f0bd3c82db4f22c71ddf9417126fcc28eb53fdae49423012cf6)(b3caba96334cf8d70ab9356524470e81)':
     dependencies:
       '@better-auth/passkey': 1.5.3(46597c5d98046bd84a465fcb3020163e)
       '@better-fetch/fetch': 1.1.21

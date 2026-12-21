@@ -6,9 +6,14 @@ import './globals.css';
 import { ReactScan } from '@/components/react-scan';
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://chat.vercel.ai'),
-  title: 'LLM Hub',
-  description: 'Access and deploy state-of-the-art language models for your research and applications.',
+  // Absolute metadata URLs resolve against this deployment's public URL.
+  ...(process.env.BETTER_AUTH_URL && {
+    metadataBase: new URL(process.env.BETTER_AUTH_URL),
+  }),
+  // Each route sets its own title; the template keeps the brand last.
+  title: { default: 'LLM Hub', template: '%s | LLM Hub' },
+  description:
+    'Access and deploy state-of-the-art language models for your research and applications.',
 };
 
 export const viewport = {
@@ -53,7 +58,10 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        <link rel="stylesheet" href="https://cdn.brand.illinois.edu/illinois.css" />
+        <link
+          rel="stylesheet"
+          href="https://cdn.brand.illinois.edu/illinois.css"
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: THEME_COLOR_SCRIPT,
@@ -68,9 +76,7 @@ export default async function RootLayout({
         >
           Skip to main content
         </a>
-        <Providers isCilogonEnabled={cilogonEnabled}>
-          {children}
-        </Providers>
+        <Providers isCilogonEnabled={cilogonEnabled}>{children}</Providers>
       </body>
     </html>
   );

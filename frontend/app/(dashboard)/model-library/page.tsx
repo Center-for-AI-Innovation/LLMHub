@@ -279,7 +279,7 @@ function ModelLibraryPageInner() {
           </ModelContext.Provider>
         ) : isFiltered ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
-            <h3 className="text-2xl font-medium mb-3">
+            <h2 className="text-2xl font-medium mb-3">
               {isSearching ? (
                 <>
                   No models match &ldquo;{debouncedSearchQuery}&rdquo; with
@@ -288,7 +288,7 @@ function ModelLibraryPageInner() {
               ) : (
                 'No models match these filters'
               )}
-            </h3>
+            </h2>
             <Button
               variant="outline"
               onClick={() => setFilters(EMPTY_MODEL_FILTERS)}
@@ -301,7 +301,7 @@ function ModelLibraryPageInner() {
             <div className="bg-gradient-to-br from-muted/30 to-muted/10 rounded-full p-8 mb-8 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]">
               <Search className="size-12 text-muted-foreground" />
             </div>
-            <h3 className="text-2xl font-medium mb-3">No models found</h3>
+            <h2 className="text-2xl font-medium mb-3">No models found</h2>
             <p className="text-muted-foreground max-w-md">
               No models match &ldquo;{debouncedSearchQuery}&rdquo;. Try a
               different search term.
@@ -312,7 +312,7 @@ function ModelLibraryPageInner() {
             <div className="bg-gradient-to-br from-muted/30 to-muted/10 rounded-full p-8 mb-8 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]">
               <Server className="size-12 text-muted-foreground" />
             </div>
-            <h3 className="text-2xl font-medium mb-3">No Available Models</h3>
+            <h2 className="text-2xl font-medium mb-3">No Available Models</h2>
             <p className="text-muted-foreground max-w-md mb-8">
               There are currently no models available for deployment. Please
               check back later or contact support if this issue persists.
@@ -340,7 +340,7 @@ function ModelLibraryPageInner() {
             <div className="bg-gradient-to-br from-muted/30 to-muted/10 rounded-full p-8 mb-8 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]">
               <Server className="size-12 text-muted-foreground" />
             </div>
-            <h3 className="text-2xl font-medium mb-3">No Models Available</h3>
+            <h2 className="text-2xl font-medium mb-3">No Models Available</h2>
             <p className="text-muted-foreground max-w-md mb-8">
               There are currently no models available. Please check back later
               or contact support if this issue persists.

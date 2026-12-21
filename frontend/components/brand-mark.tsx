@@ -14,7 +14,8 @@ export function BrandMark({ href = '/', className }: BrandMarkProps) {
     <Link href={href} className={cn('flex items-center gap-2', className)}>
       <Image
         src="https://chat.illinois.edu/media/logo_illinois.png"
-        alt="Illinois Logo"
+        // Decorative: the link's name comes from the "LLM Hub" text beside it.
+        alt=""
         width={36}
         height={36}
         className="rounded-sm"

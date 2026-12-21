@@ -212,7 +212,7 @@ function ActiveModelsPageInner() {
                     aria-hidden
                   />
                 </div>
-                <h3 className="text-2xl font-medium mb-3">No Active Models</h3>
+                <h2 className="text-2xl font-medium mb-3">No Active Models</h2>
                 <p className="text-muted-foreground max-w-md mb-8">
                   You don&apos;t have any active model deployments. Launch a
                   model from the Model Library.

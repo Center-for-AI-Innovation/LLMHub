@@ -139,14 +139,17 @@ export default function LandingPage() {
                 models for your projects.
               </p>
               <div>
-                <Link href="/model-library" prefetch={false}>
-                  <Button
-                    size="lg"
-                    className="bg-secondary hover:bg-secondary-hover text-secondary-foreground h-13 px-8 text-base font-semibold rounded-none"
-                  >
+                {/* One link styled as a button (no <button> inside an <a>), going
+                    where its label says: the request form. */}
+                <Button
+                  asChild
+                  size="lg"
+                  className="bg-secondary hover:bg-secondary-hover text-secondary-foreground h-13 px-8 text-base font-semibold rounded-none"
+                >
+                  <Link href="/request-model" prefetch={false}>
                     Request Your Model
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             </div>
           </div>
@@ -170,7 +173,7 @@ export default function LandingPage() {
               className="text-muted-foreground hover:text-foreground transition-colors"
               aria-label="GitHub"
             >
-              <Github className="size-4" />
+              <Github className="size-4" aria-hidden />
             </Link>
           </div>
         </div>

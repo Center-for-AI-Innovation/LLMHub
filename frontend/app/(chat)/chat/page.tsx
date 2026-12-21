@@ -121,8 +121,8 @@ export default function ChatPage() {
       <div className="flex flex-col h-full bg-gradient-to-b from-background via-primary/5 to-background rounded-xl">
         <div className="flex-1 overflow-hidden pt-2">
           <div className="flex flex-col items-center justify-center h-full">
-            <Loader2 className="size-8 animate-spin text-primary" />
-            <p className="mt-2 text-sm text-muted-foreground">
+            <Loader2 className="size-8 animate-spin text-primary" aria-hidden />
+            <p role="status" className="mt-2 text-sm text-muted-foreground">
               Loading chat...
             </p>
           </div>
@@ -133,6 +133,7 @@ export default function ChatPage() {
 
   return (
     <div className="flex flex-col h-full bg-gradient-to-b from-background via-primary/5 to-background rounded-xl">
+      <h1 className="sr-only">New chat</h1>
       <div className="flex-1 overflow-hidden rounded-xl">
         <Chat
           resetVersion={resetVersion}

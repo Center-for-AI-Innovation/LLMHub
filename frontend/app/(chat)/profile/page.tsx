@@ -1,9 +1,12 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
 import { auth } from '@/app/(auth)/auth';
 import { getLoginPath } from '@/lib/auth/paths';
 import { getUserApiKeyMetadata } from '@/lib/db/queries';
 import { ApiKeyPanel } from '@/components/user-profile/api-key-panel';
+
+export const metadata: Metadata = { title: 'Profile' };
 
 // TODO: Page needs to have an user profile section
 // Allow user to see list of models they have access to

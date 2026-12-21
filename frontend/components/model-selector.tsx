@@ -2,11 +2,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -23,7 +25,9 @@ export function ModelSelector({
   const { selectedModel, setSelectedModel } = useModelSelector();
   const { data: chatModels = [] } = useChatModels();
 
-  const selectedChatModel = chatModels.find((chatModel) => chatModel.id === selectedModel);
+  const selectedChatModel = chatModels.find(
+    (chatModel) => chatModel.id === selectedModel,
+  );
 
   const handleModelSelect = (id: string) => {
     setOpen(false);
@@ -45,20 +49,23 @@ export function ModelSelector({
           disabled={disabled}
           className="md:h-[34px] md:px-2 bg-background dark:bg-muted/50 border-0 shadow-[0_2px_6px_rgba(0,0,0,0.05)] dark:shadow-[0_2px_6px_rgba(0,0,0,0.25)] dark:hover:bg-muted"
         >
+          {/* "Model:" gives the button context beyond the bare model name. */}
+          <span className="sr-only">Model: </span>
           {selectedChatModel?.name || 'Select model'}
           <ChevronDownIcon />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[300px] shadow-lg">
-        {chatModels.map((chatModel) => {
-          const { id } = chatModel;
-
-          return (
-            <DropdownMenuItem
-              key={id}
-              onSelect={() => handleModelSelect(id)}
-              className="gap-4 group/item flex flex-row justify-between items-center"
-              data-active={id === selectedModel}
+        {/* Radio items: screen readers hear which model is selected. */}
+        <DropdownMenuRadioGroup
+          value={selectedModel}
+          onValueChange={handleModelSelect}
+        >
+          {chatModels.map((chatModel) => (
+            <DropdownMenuPrimitive.RadioItem
+              key={chatModel.id}
+              value={chatModel.id}
+              className="relative flex cursor-default select-none gap-4 rounded-sm px-2 py-1.5 text-sm outline-none transition-colors focus:bg-accent focus:text-accent-foreground group/item flex-row justify-between items-center"
             >
               <div className="flex flex-col gap-1 items-start">
                 <div>{chatModel.name}</div>
@@ -67,15 +74,18 @@ export function ModelSelector({
                 </div>
               </div>
 
-              <div className="text-foreground dark:text-foreground opacity-0 group-data-[active=true]/item:opacity-100">
+              <DropdownMenuPrimitive.ItemIndicator className="text-foreground">
                 <CheckCircleFillIcon />
-              </div>
-            </DropdownMenuItem>
-          );
-        })}
+              </DropdownMenuPrimitive.ItemIndicator>
+            </DropdownMenuPrimitive.RadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild className="cursor-pointer font-medium">
-          <Link href="/model-library" prefetch={false}>Request Model</Link>
+          {/* Goes where it says: the request form. */}
+          <Link href="/request-model" prefetch={false}>
+            Request Model
+          </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
