@@ -113,7 +113,6 @@ export default function Page() {
             id={chatContents.chat.id}
             initialMessages={chatContents.messages}
             initialVotes={chatContents.votes}
-            initialDocuments={chatContents.documents}
             selectedVisibilityType={chatContents.chat.visibility}
             isReadonly={session?.user?.id !== chatContents.chat.userId}
           />

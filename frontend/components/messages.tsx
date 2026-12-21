@@ -17,7 +17,6 @@ interface MessagesProps {
   ) => void;
   sendMessage: (message?: any, options?: ChatRequestOptions) => Promise<void>;
   isReadonly: boolean;
-  isArtifactVisible: boolean;
 }
 
 const scrollAreaClassName =
@@ -31,7 +30,6 @@ export function Messages({
   setMessages,
   sendMessage,
   isReadonly,
-  isArtifactVisible,
 }: MessagesProps) {
   const isTemporaryChat = chatId === 'new';
   const [containerRef, endRef, isAtBottom, scrollToBottom] =
@@ -98,7 +96,7 @@ export function Messages({
             />
           ))
         ) : (
-          <Overview isArtifactVisible={isArtifactVisible} />
+          <Overview />
         )}
         <div ref={endRef} className="h-[24px]" />
       </div>

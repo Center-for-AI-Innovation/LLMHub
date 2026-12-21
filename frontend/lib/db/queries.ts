@@ -7,9 +7,6 @@ import {
   user,
   chat,
   type User,
-  document,
-  type Suggestion,
-  suggestion,
   type Message,
   message,
   vote,
@@ -21,7 +18,6 @@ import {
   pendingDeploymentInvite,
   type PendingDeploymentInvite,
 } from './schema';
-import type { ArtifactKind } from '@/components/artifact';
 
 /**
  * Every ModelDeployment column except vllmApiKey. Several routes return
@@ -303,37 +299,11 @@ export async function getChatWithMessages({ id }: { id: string }) {
     const chatData = await getChatById({ id });
     const messagesData = await getMessagesByChatId({ id });
     const votesData = await getVotesByChatId({ id });
-    
-    // Get all unique document IDs referenced in messages
-    const documentIds = [...new Set(
-      messagesData
-        .filter(msg => typeof msg.content === 'string' && msg.content.includes('documentId'))
-        .map(msg => {
-          try {
-            // Try to extract documentId from the message content
-            const content = msg.content as string;
-            const match = content.match(/"documentId":\s*"([^"]+)"/);
-            return match ? match[1] : null;
-          } catch (e) {
-            return null;
-          }
-        })
-        .filter(Boolean) as string[]
-    )];
-    
-    // Fetch documents if there are any unique IDs
-    const documentsData = documentIds.length > 0 
-      ? await Promise.all(documentIds.map(docId => getDocumentsById({ id: docId })))
-      : [];
-    
-    // Flatten the array of document arrays
-    const flattenedDocuments = documentsData.flat();
-    
+
     return {
       chat: chatData,
       messages: messagesData,
       votes: votesData,
-      documents: flattenedDocuments
     };
   } catch (error) {
     console.error('Failed to get chat with messages from database', error);
@@ -401,129 +371,6 @@ export async function getVotesByChatId({ id }: { id: string }) {
   }
 }
 
-
-// Document Utility Functions
-// ==========================================
-
-export async function saveDocument({
-  id,
-  title,
-  kind,
-  content,
-  userId,
-}: {
-  id: string;
-  title: string;
-  kind: ArtifactKind;
-  content: string;
-  userId: string;
-}) {
-  try {
-    return await db.insert(document).values({
-      id,
-      title,
-      kind,
-      content,
-      userId,
-      createdAt: new Date(),
-    });
-  } catch (error) {
-    console.error('Failed to save document in database');
-    throw error;
-  }
-}
-
-export async function getDocumentsById({ id }: { id: string }) {
-  try {
-    const documents = await db
-      .select()
-      .from(document)
-      .where(eq(document.id, id))
-      .orderBy(asc(document.createdAt));
-
-    return documents;
-  } catch (error) {
-    console.error('Failed to get document by id from database');
-    throw error;
-  }
-}
-
-export async function getDocumentById({ id }: { id: string }) {
-  try {
-    const [selectedDocument] = await db
-      .select()
-      .from(document)
-      .where(eq(document.id, id))
-      .orderBy(desc(document.createdAt));
-
-    return selectedDocument;
-  } catch (error) {
-    console.error('Failed to get document by id from database');
-    throw error;
-  }
-}
-
-export async function deleteDocumentsByIdAfterTimestamp({
-  id,
-  timestamp,
-}: {
-  id: string;
-  timestamp: Date;
-}) {
-  try {
-    await db
-      .delete(suggestion)
-      .where(
-        and(
-          eq(suggestion.documentId, id),
-          gt(suggestion.documentCreatedAt, timestamp),
-        ),
-      );
-
-    return await db
-      .delete(document)
-      .where(and(eq(document.id, id), gt(document.createdAt, timestamp)));
-  } catch (error) {
-    console.error(
-      'Failed to delete documents by id after timestamp from database',
-    );
-    throw error;
-  }
-}
-
-// Suggestion Utility Functions
-// ==========================================
-
-export async function saveSuggestions({
-  suggestions,
-}: {
-  suggestions: Array<Suggestion>;
-}) {
-  try {
-    return await db.insert(suggestion).values(suggestions);
-  } catch (error) {
-    console.error('Failed to save suggestions in database');
-    throw error;
-  }
-}
-
-export async function getSuggestionsByDocumentId({
-  documentId,
-}: {
-  documentId: string;
-}) {
-  try {
-    return await db
-      .select()
-      .from(suggestion)
-      .where(and(eq(suggestion.documentId, documentId)));
-  } catch (error) {
-    console.error(
-      'Failed to get suggestions by document version from database',
-    );
-    throw error;
-  }
-}
 
 
 // ==========================================

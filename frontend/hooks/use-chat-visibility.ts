@@ -1,7 +1,7 @@
 'use client';
 
 import { updateChatVisibility } from '@/app/(chat)/actions';
-import type { VisibilityType } from '@/components/visibility-selector';
+import type { VisibilityType } from '@/lib/chat-visibility';
 import type { Chat } from '@/lib/db/schema';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 

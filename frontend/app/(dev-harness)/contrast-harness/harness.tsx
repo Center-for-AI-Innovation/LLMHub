@@ -2,8 +2,6 @@
 
 import { Brain, Check } from 'lucide-react';
 import { CodeBlock, InlineCode } from '@/components/code-block';
-import { consoleStatusClass } from '@/components/console';
-import { DIFF_MARK_CLASS } from '@/components/diffview';
 import { Markdown } from '@/components/markdown';
 import { EXPIRY_TEXT_CLASS } from '@/components/model-card/active-model-card';
 import { API_KEY_NOTE_CLASS } from '@/components/public-api-dialog';
@@ -206,14 +204,6 @@ export function ContrastHarness() {
         </div>
       </section>
 
-      <section data-testid="diff-view-marks" className="space-y-2">
-        <h2 className="text-lg font-semibold">Diff view marks</h2>
-        <p className="text-sm font-mono">
-          <span className={DIFF_MARK_CLASS.inserted}>inserted text</span>{' '}
-          <span className={DIFF_MARK_CLASS.deleted}>deleted text</span>
-        </p>
-      </section>
-
       <section data-testid="code-blocks" className="space-y-2">
         <h2 className="text-lg font-semibold">Code blocks</h2>
         <p className="text-sm">
@@ -264,21 +254,6 @@ export function ContrastHarness() {
           <SidebarGroupLabel asChild>
             <h3 className={SIDEBAR_GROUP_HEADING_CLASS}>Today</h3>
           </SidebarGroupLabel>
-        </div>
-      </section>
-
-      <section data-testid="console-status-lines" className="space-y-2">
-        <h2 className="text-lg font-semibold">Console status lines</h2>
-        <div className="bg-background border border-border rounded-lg">
-          {CONSOLE_LINE_STATUSES.map((status) => (
-            <div
-              key={status}
-              className="px-4 py-2 flex flex-row gap-2 text-sm border-b last:border-b-0 border-border font-mono"
-            >
-              <div className={consoleStatusClass(status)}>[{status}]</div>
-              <div className="text-foreground">Package installation step</div>
-            </div>
-          ))}
         </div>
       </section>
 

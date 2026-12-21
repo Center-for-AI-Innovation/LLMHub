@@ -30,7 +30,6 @@ function renderMessages(isLoading: boolean, messages: UIMessage[]) {
       setMessages={() => {}}
       sendMessage={async () => {}}
       isReadonly={false}
-      isArtifactVisible={false}
     />
   );
 }

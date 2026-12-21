@@ -52,7 +52,7 @@ import type { Chat } from '@/lib/db/schema';
 import { cn } from '@/lib/utils';
 import { useChatVisibility } from '@/hooks/use-chat-visibility';
 import { useChatHistory, useDeleteChat } from '@/hooks/use-chat';
-import type { VisibilityType } from '@/components/visibility-selector';
+import type { VisibilityType } from '@/lib/chat-visibility';
 
 // Shared with the contrast harness, so it checks the classes this component really uses.
 export const SIDEBAR_GROUP_HEADING_CLASS = 'font-normal text-muted-foreground';

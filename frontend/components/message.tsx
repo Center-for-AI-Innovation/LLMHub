@@ -1,22 +1,15 @@
 'use client';
 
-import {
-  isToolOrDynamicToolUIPart,
-  type ChatRequestOptions,
-  type UIMessage,
-} from 'ai';
-import cx from 'classnames';
+import type { ChatRequestOptions, UIMessage } from 'ai';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Vote } from '@/lib/db/schema';
 
-import { DocumentToolCall, DocumentToolResult } from './document';
 import { PencilEditIcon, SparklesIcon } from './icons';
 import { Markdown } from './markdown';
 import { MessageActions } from './message-actions';
 import { PreviewAttachment } from './preview-attachment';
-import { Weather } from './weather';
 import {
   cn,
   getDisplayContentFromUIMessage,
@@ -25,7 +18,6 @@ import {
 import { Button } from './ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import { MessageEditor } from './message-editor';
-import { DocumentPreview } from './document-preview';
 import { MessageReasoning } from './message-reasoning';
 import type { UploadedAttachment } from '@/lib/chat-attachments';
 
@@ -80,7 +72,6 @@ const PurePreviewMessage = ({
       isActiveAssistantMessage);
   const shouldShowReasoning = reasoningText.length > 0 || isReasoningStreaming;
   const fileParts = getFilePartsFromUIMessage(message);
-  const toolParts = message.parts.filter(isToolOrDynamicToolUIPart);
 
   return (
     <AnimatePresence>
@@ -183,90 +174,6 @@ const PurePreviewMessage = ({
                   setMessages={setMessages}
                   sendMessage={sendMessage}
                 />
-              </div>
-            )}
-
-            {toolParts.length > 0 && (
-              <div className="flex flex-col gap-4">
-                {toolParts.map((toolPart) => {
-                  const toolName =
-                    toolPart.type === 'dynamic-tool'
-                      ? toolPart.toolName
-                      : toolPart.type.slice('tool-'.length);
-                  const toolCallId = toolPart.toolCallId;
-                  const toolInput =
-                    toolPart.state === 'input-streaming' ||
-                    toolPart.state === 'input-available' ||
-                    toolPart.state === 'approval-requested' ||
-                    toolPart.state === 'approval-responded' ||
-                    toolPart.state === 'output-available' ||
-                    toolPart.state === 'output-error' ||
-                    toolPart.state === 'output-denied'
-                      ? toolPart.input
-                      : undefined;
-
-                  const isResult = toolPart.state === 'output-available';
-                  if (isResult) {
-                    const result = toolPart.output;
-
-                    return (
-                      <div key={toolCallId}>
-                        {toolName === 'getWeather' ? (
-                          <Weather weatherAtLocation={result as any} />
-                        ) : toolName === 'createDocument' ? (
-                          <DocumentPreview
-                            isReadonly={isReadonly}
-                            result={result as any}
-                          />
-                        ) : toolName === 'updateDocument' ? (
-                          <DocumentToolResult
-                            type="update"
-                            result={result as any}
-                            isReadonly={isReadonly}
-                          />
-                        ) : toolName === 'requestSuggestions' ? (
-                          <DocumentToolResult
-                            type="request-suggestions"
-                            result={result as any}
-                            isReadonly={isReadonly}
-                          />
-                        ) : (
-                          <pre>{JSON.stringify(result, null, 2)}</pre>
-                        )}
-                      </div>
-                    );
-                  }
-                  return (
-                    <div
-                      key={toolCallId}
-                      className={cx({
-                        skeleton: ['getWeather'].includes(toolName),
-                      })}
-                    >
-                      {toolName === 'getWeather' ? (
-                        <Weather />
-                      ) : toolName === 'createDocument' ? (
-                        <DocumentPreview
-                          isReadonly={isReadonly}
-                          // Old UI expects "args"; tool input is the v6 equivalent.
-                          args={toolInput as any}
-                        />
-                      ) : toolName === 'updateDocument' ? (
-                        <DocumentToolCall
-                          type="update"
-                          args={toolInput as any}
-                          isReadonly={isReadonly}
-                        />
-                      ) : toolName === 'requestSuggestions' ? (
-                        <DocumentToolCall
-                          type="request-suggestions"
-                          args={toolInput as any}
-                          isReadonly={isReadonly}
-                        />
-                      ) : null}
-                    </div>
-                  );
-                })}
               </div>
             )}
 

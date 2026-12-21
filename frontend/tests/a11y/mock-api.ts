@@ -253,7 +253,6 @@ export async function mockApi(
         },
         messages: CHAT_MESSAGES,
         votes: [],
-        documents: [],
       });
 
     return route.fallback();
