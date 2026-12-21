@@ -10,6 +10,7 @@ import { queryClient } from '@/lib/query-client';
 import { authClient } from '@/lib/auth/client';
 import { Toaster } from './ui/toaster';
 import { Toaster as SonnerToaster } from 'sonner';
+import { MotionConfig } from 'framer-motion';
 
 interface ProvidersProps {
   children: ReactNode;
@@ -19,6 +20,7 @@ interface ProvidersProps {
 export function Providers({ children, isCilogonEnabled }: ProvidersProps) {
   return (
     <QueryClientProvider client={queryClient}>
+      <MotionConfig reducedMotion="user">
       <ThemeProvider
         attribute="class"
         defaultTheme="system"
@@ -56,9 +58,15 @@ export function Providers({ children, isCilogonEnabled }: ProvidersProps) {
         >
           {children}
           <Toaster />
-          <SonnerToaster richColors closeButton position="top-right" />
+          <SonnerToaster
+            richColors
+            closeButton
+            position="top-right"
+            toastOptions={{ duration: 10000 }}
+          />
         </AuthUIProvider>
       </ThemeProvider>
+      </MotionConfig>
       <ReactQueryDevtools initialIsOpen={false} />
     </QueryClientProvider>
   );

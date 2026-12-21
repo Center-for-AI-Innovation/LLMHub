@@ -32,7 +32,7 @@ export function ChatBar() {
             type="text"
             name="query"
             placeholder="Start chatting with our supercomputer-powered AI..."
-            className="flex-1 bg-transparent border-none outline-none text-lg placeholder:text-muted-foreground/50"
+            className="flex-1 bg-transparent border-none outline-none text-lg placeholder:text-muted-foreground"
           />
         </div>
         <Button

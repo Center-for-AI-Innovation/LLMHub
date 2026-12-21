@@ -26,7 +26,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { useDeploymentLogs } from '@/hooks/use-models';
-import { cn } from '@/lib/utils';
+import { cn, preferredScrollBehavior } from '@/lib/utils';
 
 export type DeploymentStatus =
   | 'downloading'
@@ -207,7 +207,7 @@ export function DeploymentLogsPanel({
 
   useEffect(() => {
     if (autoScroll && logsEndRef.current) {
-      logsEndRef.current.scrollIntoView({ behavior: 'smooth' });
+      logsEndRef.current.scrollIntoView({ behavior: preferredScrollBehavior() });
     }
   }, [logs, autoScroll]);
 
@@ -219,7 +219,7 @@ export function DeploymentLogsPanel({
 
   function scrollToBottom() {
     setAutoScroll(true);
-    logsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    logsEndRef.current?.scrollIntoView({ behavior: preferredScrollBehavior() });
   }
 
   async function copyLogs() {
@@ -409,13 +409,13 @@ export function DeploymentLogsPanel({
                 ) : statusKey === 'pending' || statusKey === 'launching' ? (
                   <>
                     <div className="relative">
-                      <Clock className="size-8 text-secondary/60" />
+                      <Clock className="size-8 text-secondary/60" aria-hidden />
                       <div className="absolute inset-0 animate-ping">
-                        <Clock className="size-8 text-secondary/25" />
+                        <Clock className="size-8 text-secondary/25" aria-hidden />
                       </div>
                     </div>
                     <div className="text-center">
-                      <p className="text-sm text-secondary font-medium">
+                      <p className="text-sm text-secondary-accessible font-medium">
                         Job is queued
                       </p>
                       <p className="text-xs text-muted-foreground mt-1">
@@ -429,7 +429,7 @@ export function DeploymentLogsPanel({
                     <p className="text-sm text-muted-foreground">
                       No logs available yet
                     </p>
-                    <p className="text-xs text-muted-foreground/70">
+                    <p className="text-xs text-muted-foreground">
                       Logs will appear here once the deployment starts
                     </p>
                   </>

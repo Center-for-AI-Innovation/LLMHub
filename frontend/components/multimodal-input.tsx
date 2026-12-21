@@ -12,7 +12,7 @@ import {
   type ChangeEvent,
   memo,
 } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { useWindowSize } from '@/hooks/use-window-size';
 
 import { extractErrorMessage } from '@/lib/chat-client-errors';

@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { cn } from '@/lib/utils';
+import { cn, preferredScrollBehavior } from '@/lib/utils';
 import { useArtifactSelector } from '@/hooks/use-artifact';
 
 export interface ConsoleOutputContent {
@@ -64,7 +64,7 @@ export function Console({ consoleOutputs, setConsoleOutputs }: ConsoleProps) {
   }, []);
 
   useEffect(() => {
-    consoleEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    consoleEndRef.current?.scrollIntoView({ behavior: preferredScrollBehavior() });
   }, [consoleOutputs]);
 
   useEffect(() => {

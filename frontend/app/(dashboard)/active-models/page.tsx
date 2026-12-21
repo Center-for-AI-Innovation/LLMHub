@@ -147,7 +147,7 @@ function ActiveModelsPageInner() {
         </div>
 
         {deploymentsError ? (
-          <div className="mb-6 p-4 bg-destructive/10 text-destructive rounded-lg">
+          <div className="mb-6 p-4 bg-destructive/10 text-destructive-accessible rounded-lg">
             {deploymentsError instanceof Error
               ? deploymentsError.message
               : 'An error occurred while fetching deployments'}

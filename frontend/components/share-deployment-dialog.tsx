@@ -392,7 +392,7 @@ export function ShareDeploymentDialog({
                               className={cn(
                                 'text-xs',
                                 index === highlightedIndex
-                                  ? 'text-accent-foreground/80'
+                                  ? 'text-accent-foreground'
                                   : 'text-muted-foreground',
                               )}
                             >
@@ -408,7 +408,7 @@ export function ShareDeploymentDialog({
             </div>
           </div>
 
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          {error ? <p className="text-sm text-destructive-accessible">{error}</p> : null}
 
           <div className="space-y-2">
             <p className="text-sm font-medium">People with access</p>
@@ -445,7 +445,7 @@ export function ShareDeploymentDialog({
                     className="flex items-center justify-between gap-3 text-sm"
                   >
                     <span className="break-all">{invite.email}</span>
-                    <span className="shrink-0 text-xs text-sky-600 dark:text-sky-400">
+                    <span className="shrink-0 text-xs text-status-info">
                       Pending signup
                     </span>
                   </li>

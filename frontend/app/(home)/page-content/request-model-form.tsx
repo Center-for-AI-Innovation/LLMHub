@@ -248,7 +248,7 @@ export function RequestModelForm() {
           )}
         />
 
-        <Button type="submit" className="w-full bg-secondary hover:bg-secondary/90" disabled={isSubmitting}>
+        <Button type="submit" variant="secondary" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Submitting...' : 'Submit Request'}
         </Button>
       </form>

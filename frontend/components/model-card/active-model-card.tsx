@@ -112,16 +112,19 @@ const ActiveModelCard = memo(({
           {displayModelName}
         </h3>
         {statusInfo && (
-          <div
-            className={cn(
-              'shrink-0 rounded-full px-2 py-1 text-xs font-medium flex items-center gap-1',
-              statusInfo.colorClass,
-            )}
-          >
-            <statusInfo.icon
-              className={cn('size-3', statusInfo.iconClassName)}
-            />
-            {statusInfo.label}
+          // Opaque backing: the tinted chip alone fails contrast on the card gradient.
+          <div className="shrink-0 rounded-full bg-background">
+            <div
+              className={cn(
+                'rounded-full px-2 py-1 text-xs font-medium flex items-center gap-1',
+                statusInfo.colorClass,
+              )}
+            >
+              <statusInfo.icon
+                className={cn('size-3', statusInfo.iconClassName)}
+              />
+              {statusInfo.label}
+            </div>
           </div>
         )}
       </div>

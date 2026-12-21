@@ -259,7 +259,7 @@ export function LaunchModelDialog({
           )}
 
           {validationErrorMessage && (
-            <p className="mb-3 text-xs text-destructive">
+            <p className="mb-3 text-xs text-destructive-accessible">
               {validationErrorMessage}
             </p>
           )}

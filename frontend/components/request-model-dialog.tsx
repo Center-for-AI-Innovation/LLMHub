@@ -16,7 +16,7 @@ export function RequestModelDialog() {
   return (
     <Button
       size="lg"
-      className="bg-secondary hover:bg-secondary/90"
+      variant="secondary"
       onClick={handleRequestClick}
     >
       Request New Model

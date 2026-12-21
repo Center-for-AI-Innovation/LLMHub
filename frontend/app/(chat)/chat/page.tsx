@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Chat } from '@/components/chat';
 import { Loader2 } from 'lucide-react';
 import { useSession } from '@/hooks/use-auth';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { useModelSelector } from '@/hooks/use-model-selector';
 import { useChatModels } from '@/hooks/use-models';
 import { useNewChat } from '@/hooks/use-new-chat';

@@ -50,7 +50,7 @@ export default function LandingPage() {
           <div className="flex items-center gap-3">
             <div className="h-[2px] w-8 bg-secondary" />
             <span
-              className="text-xs font-bold tracking-[0.2em] uppercase text-secondary"
+              className="text-xs font-bold tracking-[0.2em] uppercase text-secondary-accessible"
               style={{ fontFamily: 'ui-monospace, "SFMono-Regular", Menlo, monospace' }}
             >
               Now in Beta
@@ -142,7 +142,7 @@ export default function LandingPage() {
                 <Link href="/model-library" prefetch={false}>
                   <Button
                     size="lg"
-                    className="bg-secondary hover:bg-secondary/90 text-secondary-foreground h-13 px-8 text-base font-semibold rounded-none"
+                    className="bg-secondary hover:bg-secondary-hover text-secondary-foreground h-13 px-8 text-base font-semibold rounded-none"
                   >
                     Request Your Model
                   </Button>

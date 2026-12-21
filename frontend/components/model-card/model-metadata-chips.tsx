@@ -64,16 +64,19 @@ export function ModelMetadataChip({
   value: string;
   color: ScaleColor;
 }) {
+  // Opaque backing: the tinted chip alone fails contrast on the card gradient.
   return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium',
-        color.chipClass,
-      )}
-    >
-      <Icon className={cn('size-3 shrink-0', color.iconClass)} aria-hidden />
-      <span className="opacity-100">{label}</span>
-      <span className="font-bold">{value}</span>
+    <span className="inline-flex rounded-full bg-background">
+      <span
+        className={cn(
+          'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium',
+          color.chipClass,
+        )}
+      >
+        <Icon className={cn('size-3 shrink-0', color.iconClass)} aria-hidden />
+        <span className="opacity-100">{label}</span>
+        <span className="font-bold">{value}</span>
+      </span>
     </span>
   );
 }

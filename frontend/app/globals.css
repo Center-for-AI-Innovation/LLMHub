@@ -52,7 +52,9 @@
         --destructive: 0 84.2% 46%;
         --destructive-foreground: 0 0% 98%;
         --border: 217 45% 90%;
-        --input: 217 45% 90%;
+        /* Form control boundaries need ≥3:1 against the page (WCAG 1.4.11),
+         * so --input is separate from the decorative --border. */
+        --input: 217 25% 55%;
         --ring: 217 85% 15%;
 
         /* ── Status / data-vis tokens (HSL, support opacity modifiers) ───────
@@ -75,6 +77,8 @@
          */
         --secondary-accessible: 16 90% 38%;
         --destructive-accessible: 0 84.2% 40%;
+        /* Hover fill for solid secondary buttons: darker, so white text keeps AA. */
+        --secondary-hover: 16 90% 37%;
 
         /* ── Chart tokens ─────────────────────────────────────────────────── */
         --chart-1: 16 95% 50%;
@@ -112,12 +116,12 @@
         --secondary-foreground: 0 0% 98%;
         --muted: 217 85% 15%;
         --muted-foreground: 217 45% 75%;
-        --accent: 16 85% 45%;
+        --accent: 16 85% 41%;
         --accent-foreground: 0 0% 98%;
         --destructive: 0 62.8% 30.6%;
         --destructive-foreground: 0 0% 98%;
         --border: 217 85% 15%;
-        --input: 217 85% 15%;
+        --input: 217 30% 48%;
         --ring: 217 45% 90%;
 
         /* Status tokens lightened for dark backgrounds */
@@ -128,6 +132,7 @@
         /* Accessible text variants — see :root comment above */
         --secondary-accessible: 16 85% 52%;
         --destructive-accessible: 0 62.8% 61%;
+        --secondary-hover: 16 85% 36%;
 
         --chart-1: 16 85% 45%;
         --chart-2: 217 85% 75%;
@@ -138,8 +143,8 @@
         --sidebar-background: 217 85% 10%;
         --sidebar-foreground: 217 45% 98%;
         --sidebar-primary: 217 85% 75%;
-        --sidebar-primary-foreground: 0 0% 100%;
-        --sidebar-accent: 16 85% 45%;
+        --sidebar-primary-foreground: 217 85% 15%;
+        --sidebar-accent: 16 85% 41%;
         --sidebar-accent-foreground: 0 0% 98%;
         --sidebar-hover: 217 50% 14%;
         --sidebar-hover-foreground: 217 45% 98%;
@@ -232,4 +237,22 @@
 
 .suggestion-highlight {
     @apply bg-primary/15 hover:bg-primary/25 dark:hover:bg-primary/30 dark:text-primary-foreground dark:bg-primary/25;
+}
+
+/* Reduced motion (WCAG 2.2.2, 2.3.3): stop decorative animation and
+ * transitions. Spinners keep turning, slowly, so loading is still visible. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    .animate-spin {
+        animation-duration: 1.5s !important;
+        animation-iteration-count: infinite !important;
+    }
 }

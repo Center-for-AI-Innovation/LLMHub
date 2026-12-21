@@ -185,7 +185,7 @@ function ModelLibraryPageInner() {
         </div>
 
         {error ? (
-          <div className="mb-6 p-4 bg-destructive/10 text-destructive rounded-lg">
+          <div className="mb-6 p-4 bg-destructive/10 text-destructive-accessible rounded-lg">
             {error instanceof Error
               ? error.message
               : 'An error occurred while fetching models'}
@@ -193,7 +193,7 @@ function ModelLibraryPageInner() {
         ) : null}
 
         {launchError ? (
-          <div className="mb-6 p-4 bg-destructive/10 text-destructive rounded-lg">
+          <div className="mb-6 p-4 bg-destructive/10 text-destructive-accessible rounded-lg">
             {launchError}
           </div>
         ) : null}

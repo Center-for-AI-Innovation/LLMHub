@@ -1,5 +1,5 @@
 import type { UIMessage } from 'ai';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { useSWRConfig } from 'swr';
 
 import type { Vote } from '@/lib/db/schema';
