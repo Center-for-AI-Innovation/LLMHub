@@ -4,7 +4,8 @@ import { useSWRConfig } from 'swr';
 
 import type { Vote } from '@/lib/db/schema';
 
-import { CopyIcon, ThumbDownIcon, ThumbUpIcon } from './icons';
+import { ThumbsDown, ThumbsUp } from 'lucide-react';
+import { CopyIcon } from './icons';
 import { Button } from './ui/button';
 import {
   Tooltip,
@@ -14,7 +15,7 @@ import {
 } from './ui/tooltip';
 import { memo } from 'react';
 import equal from 'fast-deep-equal';
-import { getTextFromUIMessage } from '@/lib/utils';
+import { cn, getTextFromUIMessage } from '@/lib/utils';
 
 export function PureMessageActions({
   chatId,
@@ -31,8 +32,15 @@ export function PureMessageActions({
 
   if (isLoading) return null;
   if (message.role === 'user') return null;
-  if (message.parts.some((part) => part.type.startsWith('tool-') || part.type === 'dynamic-tool'))
+  if (
+    message.parts.some(
+      (part) => part.type.startsWith('tool-') || part.type === 'dynamic-tool',
+    )
+  )
     return null;
+
+  const isUpvoted = vote?.isUpvoted === true;
+  const isDownvoted = vote !== undefined && !vote.isUpvoted;
 
   return (
     <TooltipProvider delayDuration={0}>
@@ -42,24 +50,32 @@ export function PureMessageActions({
             <Button
               className="py-1 px-2 h-fit text-muted-foreground"
               variant="outline"
+              aria-label="Copy response"
               onClick={async () => {
-                await navigator.clipboard.writeText(getTextFromUIMessage(message));
+                await navigator.clipboard.writeText(
+                  getTextFromUIMessage(message),
+                );
                 toast.success('Copied to clipboard!');
               }}
             >
               <CopyIcon />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Copy</TooltipContent>
+          <TooltipContent>Copy response</TooltipContent>
         </Tooltip>
 
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              className="py-1 px-2 h-fit text-muted-foreground !pointer-events-auto"
-              disabled={vote?.isUpvoted}
+              className={cn(
+                'py-1 px-2 h-fit text-muted-foreground',
+                isUpvoted && 'bg-accent text-foreground',
+              )}
               variant="outline"
+              aria-label="Upvote response"
+              aria-pressed={isUpvoted}
               onClick={async () => {
+                if (isUpvoted) return;
                 const upvote = fetch('/api/vote', {
                   method: 'PATCH',
                   body: JSON.stringify({
@@ -99,19 +115,27 @@ export function PureMessageActions({
                 });
               }}
             >
-              <ThumbUpIcon />
+              <ThumbsUp
+                aria-hidden
+                className={cn(isUpvoted && 'fill-current')}
+              />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Upvote Response</TooltipContent>
+          <TooltipContent>Upvote response</TooltipContent>
         </Tooltip>
 
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              className="py-1 px-2 h-fit text-muted-foreground !pointer-events-auto"
+              className={cn(
+                'py-1 px-2 h-fit text-muted-foreground',
+                isDownvoted && 'bg-accent text-foreground',
+              )}
               variant="outline"
-              disabled={vote && !vote.isUpvoted}
+              aria-label="Downvote response"
+              aria-pressed={isDownvoted}
               onClick={async () => {
+                if (isDownvoted) return;
                 const downvote = fetch('/api/vote', {
                   method: 'PATCH',
                   body: JSON.stringify({
@@ -151,10 +175,13 @@ export function PureMessageActions({
                 });
               }}
             >
-              <ThumbDownIcon />
+              <ThumbsDown
+                aria-hidden
+                className={cn(isDownvoted && 'fill-current')}
+              />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Downvote Response</TooltipContent>
+          <TooltipContent>Downvote response</TooltipContent>
         </Tooltip>
       </div>
     </TooltipProvider>

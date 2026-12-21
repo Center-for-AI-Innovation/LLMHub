@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 
 import { Brain, Check, ExternalLink } from 'lucide-react';
-import { CodeBlock } from '@/components/code-block';
+import { CodeBlock, InlineCode } from '@/components/code-block';
 import {
   LogLine,
   StatusBadge,
@@ -222,9 +222,9 @@ export default function ContrastHarnessPage() {
       <section data-testid="code-blocks" className="space-y-2">
         <h2 className="text-lg font-semibold">Code blocks</h2>
         <p className="text-sm">
-          Inline code: <CodeBlock inline>const x = 1;</CodeBlock>
+          Inline code: <InlineCode>const x = 1;</InlineCode>
         </p>
-        <CodeBlock>{'function hello() {\n  return "world";\n}'}</CodeBlock>
+        <CodeBlock code={'function hello() {\n  return "world";\n}'} />
       </section>
 
       <section data-testid="markdown-link" className="space-y-2">

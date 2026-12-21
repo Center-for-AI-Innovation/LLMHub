@@ -1,9 +1,13 @@
 'use client';
 
-import { isToolOrDynamicToolUIPart, type ChatRequestOptions, type UIMessage } from 'ai';
+import {
+  isToolOrDynamicToolUIPart,
+  type ChatRequestOptions,
+  type UIMessage,
+} from 'ai';
 import cx from 'classnames';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { Vote } from '@/lib/db/schema';
 
@@ -41,19 +45,28 @@ const PurePreviewMessage = ({
   setMessages: (
     messages: UIMessage[] | ((messages: UIMessage[]) => UIMessage[]),
   ) => void;
-  sendMessage: (
-    message?: any,
-    options?: ChatRequestOptions,
-  ) => Promise<void>;
+  sendMessage: (message?: any, options?: ChatRequestOptions) => Promise<void>;
   isReadonly: boolean;
 }) => {
   const [mode, setMode] = useState<'view' | 'edit'>('view');
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+
+  // Leaving edit mode (cancel, Escape or send) returns focus to Edit.
+  useEffect(() => {
+    if (mode === 'view' && wasEditing.current) {
+      editButtonRef.current?.focus();
+    }
+    wasEditing.current = mode === 'edit';
+  }, [mode]);
   const {
     text: messageText,
     reasoning: reasoningText,
     hasStreamingThinkTag,
   } = getDisplayContentFromUIMessage(message);
-  const hasReasoningPart = message.parts.some((part) => part.type === 'reasoning');
+  const hasReasoningPart = message.parts.some(
+    (part) => part.type === 'reasoning',
+  );
   const hasActiveReasoningPart = message.parts.some(
     (part) => part.type === 'reasoning' && part.state !== 'done',
   );
@@ -65,22 +78,25 @@ const PurePreviewMessage = ({
       hasActiveReasoningPart ||
       hasReasoningPart ||
       isActiveAssistantMessage);
-  const shouldShowReasoning =
-    reasoningText.length > 0 || isReasoningStreaming;
+  const shouldShowReasoning = reasoningText.length > 0 || isReasoningStreaming;
   const fileParts = getFilePartsFromUIMessage(message);
   const toolParts = message.parts.filter(isToolOrDynamicToolUIPart);
 
   return (
     <AnimatePresence>
-      <motion.div
+      <motion.article
         className="w-full mx-auto max-w-3xl px-4 group/message"
         initial={{ y: 5, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         data-role={message.role}
+        aria-busy={isLoading && message.role === 'assistant' ? true : undefined}
       >
+        <h2 className="sr-only">
+          {message.role === 'user' ? 'You said' : 'Assistant said'}
+        </h2>
         <div
           className={cn(
-            'flex gap-4 w-full group-data-[role=user]/message:ml-auto group-data-[role=user]/message:max-w-2xl',
+            'flex gap-4 w-full group-data-[role=user]/message:ml-auto group-data-[role=user]/message:max-w-[min(42rem,100%)]',
             {
               'w-full': mode === 'edit',
               'group-data-[role=user]/message:w-fit': mode !== 'edit',
@@ -88,14 +104,17 @@ const PurePreviewMessage = ({
           )}
         >
           {message.role === 'assistant' && (
-            <div className="size-8 flex items-center rounded-full justify-center ring-1 shrink-0 ring-border bg-background">
+            <div
+              aria-hidden="true"
+              className="size-8 flex items-center rounded-full justify-center ring-1 shrink-0 ring-border bg-background"
+            >
               <div className="translate-y-px">
                 <SparklesIcon size={14} />
               </div>
             </div>
           )}
 
-          <div className="flex flex-col gap-4 w-full">
+          <div className="flex flex-col gap-4 w-full min-w-0">
             {fileParts.length > 0 && (
               <div className="flex flex-row justify-end gap-2">
                 {fileParts.map((filePart) => (
@@ -126,8 +145,10 @@ const PurePreviewMessage = ({
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
+                        ref={editButtonRef}
                         variant="ghost"
-                        className="px-2 h-fit rounded-full text-muted-foreground opacity-0 group-hover/message:opacity-100"
+                        aria-label="Edit message"
+                        className="px-2 h-fit rounded-full text-muted-foreground opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100 focus-visible:opacity-100"
                         onClick={() => {
                           setMode('edit');
                         }}
@@ -140,8 +161,9 @@ const PurePreviewMessage = ({
                 )}
 
                 <div
-                  className={cn('flex flex-col gap-4', {
-                    'bg-primary text-primary-foreground px-3 py-2 rounded-xl':
+                  className={cn('flex flex-col gap-4 min-w-0', {
+                    // Links inherit the bubble's text colour so they stay readable.
+                    'bg-primary text-primary-foreground px-3 py-2 rounded-xl [&_a]:text-primary-foreground':
                       message.role === 'user',
                   })}
                 >
@@ -259,7 +281,7 @@ const PurePreviewMessage = ({
             )}
           </div>
         </div>
-      </motion.div>
+      </motion.article>
     </AnimatePresence>
   );
 };
